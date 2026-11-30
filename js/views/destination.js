@@ -189,7 +189,7 @@ function guestCard(ctx, trip, slot, { key, title, detail, countText, bad = false
                 class: `chip${entry ? ' chip--forced' : ''}`, type: 'button',
                 disabled: Boolean(trip.archivedAt),
                 'aria-label': entry ? `${names.get(g.id)}, forced into this tour. Tap to see who approved it.` : null,
-                onclick: () => (entry ? showForcedInfo(ctx, trip, g, slot, entry) : startMove(ctx, trip, g, slot)),
+                onclick: () => (entry ? showForcedInfo(ctx, trip, g, slot, entry, openDetails) : startMove(ctx, trip, g, slot)),
               }, colourOfGuest?.(g) ? h('span', { class: 'swatch', style: `background:${colourOfGuest(g).hex};margin-right:6px`, role: 'img', 'aria-label': colourOfGuest(g).name }) : null, names.get(g.id));
             }))),
         waitlist && waitlist.waiting.length > 0 ? waitlistSection(ctx, trip, slot, waitlist, names) : null,

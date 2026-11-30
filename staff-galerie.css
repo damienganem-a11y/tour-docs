@@ -104,8 +104,10 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto
 input[type=checkbox] { accent-color: var(--g-ink); }
 
 /* ---------- What is selected: solid ink, light words ---------- */
-.switch { background: var(--g-mist); border-radius: 14px; padding: 4px; }
-.switch-item { border-radius: 11px; font: 500 15px Inter, sans-serif; letter-spacing: .01em; text-transform: none; color: var(--g-muted); }
+/* The frame and the black selection are BOTH full pills (owner's report, 30 Nov 2026: the grey frame was a rounded square around a pill-shaped
+   black selection, two shapes that did not match). The pill shape of the selection comes from styles.css (".switch .switch-item"). */
+.switch, .switch--compact { background: var(--g-mist); border-radius: 99px; padding: 4px; }
+.switch-item { border-radius: 99px; font: 500 15px Inter, sans-serif; letter-spacing: .01em; text-transform: none; color: var(--g-muted); }
 .switch-item.is-active { background: var(--g-ink); color: var(--g-on-ink); font-weight: 600; box-shadow: none; }
 .strip-item { border-radius: 12px; border: 1px solid var(--g-line); background: transparent; color: var(--g-ink); font: 500 15px Inter, sans-serif; letter-spacing: .01em; text-transform: none; }
 .strip-item.is-active, button.strip-item.is-active { background: var(--g-ink); border-color: var(--g-ink); color: var(--g-on-ink); font-weight: 600; }

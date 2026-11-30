@@ -95,7 +95,9 @@ export function startMove(ctx, trip, guest, slot, options = {}) {
 
 // Shown when you tap a guest who is in a full tour because the move was forced: who approved it, who added
 // them, when, and from where. From here you can also move the guest.
-export function showForcedInfo(ctx, trip, guest, slot, entry) {
+// back (optional): reopens the tour this was opened from. Then the bottom button reads "Back to the tour" and goes there,
+// instead of closing everything (owner's report, 30 Nov 2026).
+export function showForcedInfo(ctx, trip, guest, slot, entry, back = null) {
   const names = displayNames(trip.guests);
   const activity = trip.activities.find((a) => a.id === entry.to.activityId);
   const fact = (label, value) => h('div', { class: 'line' }, h('span', { class: 'muted' }, label), h('strong', {}, value));
@@ -115,7 +117,8 @@ export function showForcedInfo(ctx, trip, guest, slot, entry) {
         activity ? fact('The tour now', capacityWords(countIn(trip, activity), activity.capacity).text) : null),
       h('button', { class: 'btn btn--plain', type: 'button', onclick: () => startMove(ctx, trip, guest, slot) }, 'Move this guest'),
     ],
-    cancelLabel: 'Close',
+    cancelLabel: back ? 'Back to the tour' : 'Close',
+    onCancel: back,
   });
 }
 

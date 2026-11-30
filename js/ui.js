@@ -89,7 +89,9 @@ function enableSwipeDown(sheet, backdrop) {
 // footer: something that stays in view under the scrolling list (for example the Confirm button of a long list).
 // cancelLabel: the words on the button that closes the sheet. cancelDanger: draw that button in red.
 // Opening a sheet while another is open replaces it, so a flow can go from step to step.
-export function openSheet({ eyebrow, title, subtitle, titleBadge, body, footer, cancelLabel = 'Cancel', cancelDanger = false }) {
+// onCancel (optional): what happens after the bottom button closes the sheet. A sheet opened from another sheet uses it to go back
+// to the first one (owner's report, 30 Nov 2026: closing a forced guest's details closed the whole tour, and he had to open it again).
+export function openSheet({ eyebrow, title, subtitle, titleBadge, body, footer, cancelLabel = 'Cancel', cancelDanger = false, onCancel = null }) {
   closeSheet();
 
   const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
@@ -100,7 +102,7 @@ export function openSheet({ eyebrow, title, subtitle, titleBadge, body, footer, 
     ),
     h('div', { class: 'sheet-body' }, body),
     footer ? h('div', { class: 'sheet-footer' }, footer) : null,
-    h('button', { class: `btn ${cancelDanger ? 'btn--danger' : 'btn--plain'}`, type: 'button', onclick: closeSheet }, cancelLabel)
+    h('button', { class: `btn ${cancelDanger ? 'btn--danger' : 'btn--plain'}`, type: 'button', onclick: () => { closeSheet(); onCancel?.(); } }, cancelLabel)
   );
 
   // Tapping the dark area outside the sheet closes it.
