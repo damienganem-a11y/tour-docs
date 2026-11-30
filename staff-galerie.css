@@ -493,3 +493,14 @@ body.sheet-open .toast { top: calc(env(safe-area-inset-top) + 14px); bottom: aut
 .pin-key:active { background: var(--g-mist); }
 .pin-key--word { border: 0; background: none; font: 600 15px Inter, sans-serif; }
 @media (prefers-reduced-motion: reduce) { .pin-dots.is-wrong { animation: none; } }
+
+/* v0.157.0: "Type the rooms": one line per guest, the room box on the right. */
+.type-rooms { display: grid; gap: 2px; }
+.type-room-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--g-line); }
+.type-room-name { flex: 1; min-width: 0; font-size: 17px; }
+.type-room-name b { font-weight: 600; }
+.type-room-input { flex: none; width: 96px; margin: 0; min-height: 48px; text-align: center; font: 400 22px var(--g-title); }
+/* Several people on one line: their photos side by side, slightly overlapping. */
+.face-group { flex: none; display: inline-flex; }
+.face-group .face + .face { margin-left: -10px; box-shadow: 0 0 0 2px var(--g-surface); }
+.room-guest--group .room-guest-name { line-height: 1.3; }

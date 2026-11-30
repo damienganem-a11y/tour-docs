@@ -69,7 +69,9 @@ export function parseRooming(text, guests) {
   const active = guests.filter((g) => !g.leftAt);
   const words = (s) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
   const rooms = {}; const lines = []; const notUnderstood = [];
-  for (const raw of String(text ?? '').split(/\r?\n/)) {
+  // Every kind of line break: a text copied on an iPhone or from a PDF can use \r or the Unicode line separators instead of \n (v0.157.0:
+  // the owner's paste was read as one single line).
+  for (const raw of String(text ?? '').split(/\r\n|[\r\n\u2028\u2029\u0085]/)) {
     const line = raw.trim();
     if (!line) continue;
     const room = roomOnLine(line);
@@ -90,5 +92,7 @@ export function parseRooming(text, guests) {
     for (const g of found) rooms[g.id] = room;
     lines.push({ text: line, room, guestIds: found.map((g) => g.id) });
   }
-  return { rooms, lines, notUnderstood };
+  // Everything on one line with several room numbers: the line breaks were lost on the way. Said, rather than guessed.
+  const oneLine = lines.length + notUnderstood.length === 1 && [...String(text).matchAll(TOKEN)].filter((m) => /\d{3}/.test(m[1])).length > 1;
+  return { rooms: oneLine ? {} : rooms, lines: oneLine ? [] : lines, notUnderstood: oneLine ? [] : notUnderstood, oneLine };
 }

@@ -2972,6 +2972,8 @@ function readZip(bytes) {
   const gs = [{ id: '1', first: 'Anna', last: 'Alder' }, { id: '2', first: 'Ben', last: 'Alder' }, { id: '3', first: 'Carla', last: 'Brown' }, { id: '4', first: 'Dev', last: 'Van der Berg' }];
   const read = parseRooming('Alder, Anna  412\nRoom 12 – Carla Brown\nMr & Mrs Van der Berg 1205 2 nights\nBen Alder 413\nhello 55', gs);
   check('A pasted hotel list is read: names in any order, "Room 12", a long last name, a room number among other numbers', JSON.stringify(read.rooms) === '{"1":"412","2":"413","3":"12","4":"1205"}' && read.notUnderstood.join() === 'hello 55');
+  check('A list pasted from an iPhone (\\r or Unicode line breaks) is read line by line', JSON.stringify(parseRooming('Alder, Anna 412\rCarla Brown 12', gs).rooms) === '{"1":"412","3":"12"}' && JSON.stringify(parseRooming('Alder, Anna 412\u2028Carla Brown 12', gs).rooms) === '{"1":"412","3":"12"}');
+  check('A list that arrived on one single line is said, not guessed', (() => { const r = parseRooming('Alder, Anna 412 Ben Alder 413 Carla Brown 415', gs); return r.oneLine === true && Object.keys(r.rooms).length === 0; })());
   check('A family name alone gives the room to the whole family', JSON.stringify(parseRooming('Alder 300', gs).rooms) === '{"1":"300","2":"300"}');
   check('Room numbers sort naturally', ['12', '2', 'Suite 3', '101'].sort(byRoom).join() === '2,12,101,Suite 3');
 }
