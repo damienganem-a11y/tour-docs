@@ -45,7 +45,7 @@ export const HELP = {
   ] },
   rollcall: { title: 'Roll call', lines: [
     'Choose the vehicle at the top, then tap each guest as they board. They leave the list.',
-    'The three dots next to a name are for a guest who is not coming, or who goes on another tour.',
+    '"+ Bruno" next to a name boards the whole travel party. Press and hold a name for a guest who is not coming, or goes on another tour.',
     'A mistake? Tap "Undo". When everybody is on board, tap "End roll call" at the bottom.',
   ] },
 };

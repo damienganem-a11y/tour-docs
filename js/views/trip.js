@@ -34,6 +34,7 @@ import { warningsSettingsPage } from './settingsWarnings.js';
 import { sendSheet } from './sendSheet.js';
 import { messagesPage } from './messages.js';
 import { helpButton } from './help.js';
+import { TEXT_SIZES, setTextSize } from '../theme.js';
 import { allergiesPage } from './allergies.js';
 import { roomingPage } from './rooming.js';
 import { servicesPage, openServiceForm } from './services.js';
@@ -265,7 +266,7 @@ function tripViewInner(ctx, tripId, mode, page = 'today', first, second, third, 
   // An archived trip stays fully viewable (views, journal, exports) but is read-only: no booking changes,
   // no roll call. The single change function already refuses those; this is just so it is seen at a glance.
   const readOnlyNotice = trip.archivedAt ? notice('This trip is archived: read-only. Un-archive it on the Trips screen to make changes again.') : null;
-  if (mode === 'use') scheduleRoleNotice(ctx, trip);
+  if (mode === 'use') { scheduleRoleNotice(ctx, trip); scheduleTextSizeAsk(); }
 
   // Settings: the full trip heading and the menu.
   if (mode === 'settings') {
@@ -342,6 +343,26 @@ function settingsSection(ctx, trip, key) {
 
 // What a colleague can do, said ONCE as a page that must be read (owner's request, 21 Oct 2026), the first time they open the trip in this role; the bar at the top of
 // every screen is gone. It comes back only if their role changes.
+// The size of the text, asked once on each phone, the first time a trip is opened (owner's test of 30 Nov 2026: "offered at set-up").
+// Three large buttons, each written at its own size: the choice is made by eye. Can be changed later in Settings › This phone.
+function scheduleTextSizeAsk() {
+  let asked = false;
+  try { asked = localStorage.getItem('td-text-asked') === '1'; } catch { asked = true; }
+  if (asked) return;
+  setTimeout(() => {
+    if (document.querySelector('.fullscreen')) return; // the welcome page of a colleague first; asked at the next screen
+    try { if (localStorage.getItem('td-text-asked') === '1') return; } catch { return; }
+    const pick = (size) => { setTextSize(size); try { localStorage.setItem('td-text-asked', '1'); } catch { /* asked again next time */ } closeSheet(); };
+    openFullScreen({
+      eyebrow: 'This phone', title: 'Which size of text is easiest to read?',
+      body: [
+        ...TEXT_SIZES.map(([size, label], i) => h('button', { class: 'text-pick', type: 'button', style: `font-size:${[17, 20, 23][i]}px`, onclick: () => pick(size) }, h('b', {}, label), h('span', {}, 'Departure briefing at 18:30'))),
+        h('p', { class: 'muted' }, 'You can change it any time: Menu › Settings › This phone › Text size and look.'),
+      ],
+    });
+  }, 900);
+}
+
 function scheduleRoleNotice(ctx, trip) {
   const role = ctx.roleFor(trip.id);
   if (ctx.previewRole || document.querySelector('.fullscreen') || role === 'owner' || ctx.roleNoticeSeen(trip.id) === role) return;

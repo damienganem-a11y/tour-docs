@@ -468,6 +468,15 @@ function todayView(sheet, offline) {
     factCard, myRequestsBlock(), installHint(), staleNotice(sheet), updatedRow(sheet), creditsLink(sheet))];
 }
 
+// The arrangements of one day, inside that day of the Trip tab (v0.158.0: a request is never lost once its day is behind "today").
+function servicesOfDay(sheet, date) {
+  const list = (sheet.services ?? []).filter((x) => x.date === date);
+  return list.map((x) => h('div', { class: `gal-service gal-service--day${x.status === 'pending' ? ' is-pending' : ''}` },
+    h('small', {}, x.status === 'pending' ? 'Being arranged' : 'Arranged for you'),
+    h('b', {}, x.title),
+    h('span', {}, [x.when, x.place, x.provider ? `with ${x.provider}` : null, x.price || null].filter(Boolean).join(' · '))));
+}
+
 // "Your arrangements" (v0.155.0): the guest's special requests from today on (a massage, a private guide, a driver), as the staff chose to show them:
 // "Being arranged" while the Advance works on it, then the time, the place and who, once confirmed. A price only when the leader allows it.
 function servicesBlock(sheet, today) {
@@ -583,7 +592,7 @@ function programmeView(sheet) {
     return h('section', { class: `dest${open ? ' is-open' : ''}` }, head, eat,
       open ? group.days.map((day) => h('div', { class: `pass${day.date === todayAt(sheet, day.destination) ? ' today' : ''}`, id: `d-${day.date}` },
         h('div', { class: 'stub' }, h('i', {}, 'DAY'), String(day.day), day.date === todayAt(sheet, day.destination) ? h('span', { class: 'today-tag' }, 'TODAY') : null),
-        h('div', { class: 'pass-body' }, h('div', { class: 'pass-date' }, dayDate(day.date)), day.parts.map((p) => partView(p, sheet))))) : null);
+        h('div', { class: 'pass-body' }, h('div', { class: 'pass-date' }, dayDate(day.date)), day.parts.map((p) => partView(p, sheet)), servicesOfDay(sheet, day.date)))) : null);
   });
 }
 

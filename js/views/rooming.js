@@ -49,41 +49,27 @@ function editRoomSheet(ctx, trip, destination, guest) {
     saveRooms(ctx, trip, destination, rooms, room ? `Room ${room} saved` : 'Room removed');
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  // A room already written is locked (owner's test of 30 Nov 2026): it shows large, and changing it is a deliberate second step that says who is told.
+  // A colleague's change waits for the owner's OK (changes.js holdsForOwner).
+  const owner = ctx.roleFor(trip.id) === 'owner';
+  const warning = h('p', { class: 'sheet-hint room-warning' }, `Changing a room tells the Advance of ${destination.name} and the luggage manager.${owner ? '' : ' It waits for the owner\'s OK.'}`);
+  const editor = [input, ticks.length ? h('p', { class: 'sheet-hint' }, 'Same room for:') : null, ...ticks.map((t) => t.row)];
+  if (here) {
+    const body = h('div', {}, h('div', { class: 'room-locked' }, h('span', {}, 'Room'), h('b', {}, here)), warning);
+    let open = false; // first tap: show the box; second tap: save
+    const unlock = h('button', { class: 'btn', type: 'button', onclick: () => {
+      if (open) { save(); return; }
+      open = true; putIn(body, warning, ...editor.filter(Boolean)); unlock.textContent = owner ? 'Save the change' : 'Ask to change it'; input.focus();
+    } }, 'Change this room');
+    openSheet({ eyebrow: `Rooming · ${destination.name}`, title: names.get(guest.id), body: [body], footer: unlock });
+    return;
+  }
   openSheet({
     eyebrow: `Rooming · ${destination.name}`, title: names.get(guest.id),
-    body: [input, ticks.length ? h('p', { class: 'sheet-hint' }, 'Same room for:') : null, ...ticks.map((t) => t.row)],
+    body: editor,
     footer: h('button', { class: 'btn', type: 'button', onclick: save }, 'Save'),
   });
-  setTimeout(() => input.focus(), 60);
-}
-
-// "Type the rooms" (v0.157.0, owner's request of 30 Nov 2026: "the easiest, given the printout we receive from hotels"): every guest in last-name order
-// with a box for the room. Return goes to the next box. A room typed for someone whose travel party has no room yet fills the party in too (it can be
-// changed). One "Save" for everything that changed.
-function typeRoomsSheet(ctx, trip, destination) {
-  const rows = roomingRows(trip, destination, 'name').map((r) => r.guests[0]);
-  const boxes = new Map();
-  const list = h('div', { class: 'type-rooms' }, rows.map((g, i) => {
-    const box = h('input', { class: 'text-input type-room-input', type: 'text', value: roomOf(destination, g.id) ?? '', maxlength: String(ROOM_MAX), 'aria-label': `Room of ${g.first} ${g.last}`,
-      autocapitalize: 'characters', autocomplete: 'off', inputmode: 'numeric', enterkeyhint: i === rows.length - 1 ? 'done' : 'next' });
-    boxes.set(g.id, box);
-    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const next = boxes.get(rows[i + 1]?.id); if (next) next.focus(); else box.blur(); } });
-    box.addEventListener('change', () => {
-      const room = box.value.trim().toUpperCase(); box.value = room;
-      if (!room) return;
-      for (const p of rows) if (p.id !== g.id && g.partyId && p.partyId === g.partyId && !boxes.get(p.id).value.trim()) boxes.get(p.id).value = room;
-    });
-    return h('label', { class: 'type-room-row' }, face(g, 36), h('span', { class: 'type-room-name' }, h('b', {}, g.last), ` ${g.first}`), box);
-  }));
-  const save = () => {
-    const rooms = {};
-    for (const g of rows) { const now = boxes.get(g.id).value.trim().toUpperCase(); if (now !== (roomOf(destination, g.id) ?? '')) rooms[g.id] = now || null; }
-    if (Object.keys(rooms).length === 0) { closeSheet(); return; }
-    saveRooms(ctx, trip, destination, rooms, `${plural(Object.keys(rooms).length, 'room')} saved for ${destination.name}`);
-  };
-  openSheet({ eyebrow: `Rooming · ${destination.name}`, title: 'Type the rooms', subtitle: 'By last name. Return goes to the next guest; their travel party gets the same room if it has none yet.', body: [list],
-    footer: h('button', { class: 'btn', type: 'button', onclick: save }, 'Save the rooms') });
-  setTimeout(() => [...boxes.values()].find((b) => !b.value)?.focus(), 80);
+  input.focus(); // during the tap, so an iPhone opens its keyboard
 }
 
 // "Paste the hotel's list": the text is read at once and shown before anything is saved.
@@ -99,7 +85,7 @@ function pasteSheet(ctx, trip, destination) {
     apply.disabled = n === 0;
     apply.textContent = n ? `Save ${plural(n, 'room number')}` : 'Save these rooms';
     putIn(preview, ...(text.value.trim() === '' ? [] : [
-      found.oneLine ? h('p', { class: 'paste-line--bad' }, 'Everything arrived on one single line: put each guest or room on its own line (press Return after each room number), or use "Type the rooms".') : null,
+      found.oneLine ? h('p', { class: 'paste-line--bad' }, 'Everything arrived on one single line: put each guest or room on its own line (press Return after each room number), or tap each guest in the list.') : null,
       found.oneLine ? null : h('p', { class: 'muted' }, n ? `Found: ${plural(n, 'guest')}.${found.notUnderstood.length ? ` Not understood: ${plural(found.notUnderstood.length, 'line')} (below).` : ''}` : 'No name and room found yet.'),
       ...found.lines.map((l) => h('div', { class: 'paste-line' }, h('b', {}, l.room), h('span', {}, l.guestIds.map((id) => names.get(id)).join(', ')))),
       ...found.notUnderstood.slice(0, 8).map((t) => h('div', { class: 'paste-line paste-line--bad' }, h('b', {}, '?'), h('span', {}, t))),
@@ -165,13 +151,14 @@ export function roomingPage(ctx, trip, destinationId) {
     chooser,
     h('p', { class: 'muted count-line' }, withRoom === total ? `Everybody has a room in ${destination.name}.` : `${withRoom} of ${plural(total, 'guest')} have a room in ${destination.name}.`),
     canEdit ? h('div', { class: 'card-actions' },
-      h('button', { class: 'btn btn--small', type: 'button', onclick: () => typeRoomsSheet(ctx, trip, destination) }, 'Type the rooms'),
+      // Two ways only (owner's test of 30 Nov 2026, "too many ways"): tap a guest in the list, or paste the hotel's list. Copying the previous
+      // stop's rooms (a ship's cabins) is folded below.
       h('button', { class: 'btn btn--small btn--plain', type: 'button', onclick: () => pasteSheet(ctx, trip, destination) }, 'Paste the hotel\'s list'),
-      before && beforeCount > 0 ? h('button', { class: 'btn btn--small btn--plain', type: 'button', onclick: () => {
+      before && beforeCount > 0 ? h('details', { class: 'fold' }, h('summary', {}, 'More'), h('button', { class: 'btn btn--small btn--plain', type: 'button', onclick: () => {
         const rooms = Object.fromEntries(trip.guests.filter((g) => !g.leftAt && roomOf(before, g.id)).map((g) => [g.id, roomOf(before, g.id)]));
         openSheet({ eyebrow: `Rooming · ${destination.name}`, title: `Same rooms as in ${before.name}?`, subtitle: `${plural(Object.keys(rooms).length, 'guest')} get the room they had in ${before.name} (a ship's cabin, the same hotel). Guests without a room there keep theirs here.`,
           body: [], footer: h('button', { class: 'btn', type: 'button', onclick: () => saveRooms(ctx, trip, destination, rooms, `Rooms copied from ${before.name}`) }, 'Copy the rooms') });
-      } }, `Same as ${before.name}`) : null) : null,
+      } }, `Same rooms as ${before.name}`)) : null) : null,
     sortSwitch,
     total > 8 ? search : null,
     listBox);

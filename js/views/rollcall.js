@@ -179,21 +179,13 @@ export function rollCallView(ctx, tripId, activityId) {
   const forced = forcedPlacements(trip, ctx.journal(trip.id)); // guests who are on this tour by force show in orange
   const isForced = (guest) => forced.get(`${guest.id}|${slot.id}`)?.to.activityId === activity.id;
 
-  // A tap checks the guest into the chosen vehicle. If their travel party is still to come, ask about them too (one question).
-  function tapGuest(guest) {
+  // A tap on a name checks in THAT guest only, at once, no question (v0.158.0, owner's test of 30 Nov 2026). Their travel party has its own tile
+  // next to the name ("+ Bruno"): one tap checks in the whole party together.
+  const partnersOf = (guest) => pending.filter((g) => g.partyId && g.partyId === guest.partyId && g.id !== guest.id).sort(inOrder);
+  function tapGuest(guest, withParty = false) {
     searchWords.delete(key); // the next guest is found with a fresh search
-    const partners = pending.filter((g) => g.partyId === guest.partyId && g.id !== guest.id).sort(inOrder);
-    if (partners.length === 0) return change(countChange(guest, selected));
-
-    const partnerNames = joinNames(partners.map((g) => names.get(g.id)));
-    openSheet({
-      eyebrow: 'Travel party', title: `Also check in ${partnerNames}?`, subtitle: `${names.get(guest.id)} goes into ${label(selected)}`,
-      body: [
-        h('button', { class: 'btn', type: 'button', onclick: () => change([guest, ...partners].map((g) => countChange(g, selected))) }, `Yes, check in ${partnerNames} too`),
-        h('button', { class: 'btn btn--plain', type: 'button', onclick: () => change(countChange(guest, selected)) }, `No, only ${names.get(guest.id)}`),
-      ],
-      cancelDanger: true,
-    });
+    const who = withParty ? [guest, ...partnersOf(guest)] : [guest];
+    return change(who.map((g) => countChange(g, selected)));
   }
 
   // The list, alphabetical, filtered by what is typed in the search bar at the top.
@@ -206,16 +198,19 @@ export function rollCallView(ctx, tripId, activityId) {
       ? [h('p', { class: 'empty' }, pending.length === 0 ? 'Everybody is checked in.' : 'No guest matches that search.')]
       : shown.map((guest) => {
           if (readOnly) return h('div', { class: 'rc-guest' }, h('span', {}, names.get(guest.id)));
-          // One line = two buttons (v0.151.0): the name (a tap checks the guest in: it turns green, the phone buzzes), and three dots for
-          // "not coming / another tour" (what only a long press did before; the long press still works).
+          // One line: the name (a tap checks that guest in: green, a buzz; a long press: not coming, or another tour), and, when their travel
+          // party is still to come, a tile "+ Bruno" that checks in the whole party (v0.158.0; the three dots are gone, the long press stays).
           const row = h('button', { class: `rc-guest${isForced(guest) ? ' rc-guest--forced' : ''}`, type: 'button' },
             face(guest, 40), h('span', { class: 'rc-name' }, names.get(guest.id)), h('span', { class: 'rc-tick' }, icon('check')));
           pressable(row, {
             tap: () => { row.classList.add('is-done'); try { navigator.vibrate?.(25); } catch { /* no buzz on this phone */ } tapGuest(guest); },
             long: () => startMove(ctx, trip, guest, slot, { askParty: false }), // At leisure, or another tour: asks to confirm
           });
-          const other = h('button', { class: 'rc-more', type: 'button', 'aria-label': `${names.get(guest.id)}: not coming, or another tour`, onclick: () => startMove(ctx, trip, guest, slot, { askParty: false }) }, icon('more'));
-          return h('div', { class: 'rc-line' }, row, other);
+          const partners = partnersOf(guest);
+          const party = partners.length === 0 ? null : h('button', { class: 'rc-party', type: 'button', 'aria-label': `Check in ${names.get(guest.id)} with ${joinNames(partners.map((g) => names.get(g.id)))}`,
+            onclick: () => { row.classList.add('is-done'); try { navigator.vibrate?.(25); } catch { /* no buzz */ } tapGuest(guest, true); } },
+            h('span', { class: 'rc-party-plus' }, '+'), h('span', {}, partners.length === 1 ? partners[0].first : `${partners.length} more`));
+          return h('div', { class: 'rc-line' }, row, party);
         })));
   }
 
@@ -328,7 +323,7 @@ export function rollCallView(ctx, tripId, activityId) {
       // Scan the guests' boarding passes (v0.146.0): the camera opens, each scan checks a whole family into the chosen vehicle.
       readOnly ? null : h('button', { class: 'btn btn--plain rc-scan', type: 'button', onclick: () => openScanner(ctx, trip.id, activity, { vehicleId: selected.id, onVehicle: (id) => chosenVehicle.set(key, id) }) }, icon('camera'), 'Scan boarding passes'),
       pending.length > 8 ? search : null,
-      readOnly || pending.length === 0 ? null : h('p', { class: 'rc-hint' }, `Tap a name when the guest boards: they go into ${fullLabel(selected)}.`),
+      readOnly || pending.length === 0 ? null : h('p', { class: 'rc-hint' }, `Tap a name when the guest boards: they go into ${fullLabel(selected)}. "+" boards their travel party too. Hold a name: not coming, or another tour.`),
       list,
       readOnly ? null : h('button', { class: 'btn btn--plain', type: 'button', onclick: () => startAddGuest(ctx, trip, slot, activity) }, '+ Add a guest to this tour'),
       // Always in reach, at the bottom: take back the last tap, or finish.

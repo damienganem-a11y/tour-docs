@@ -20,7 +20,22 @@ let stopFilter = 'all';
 
 const stopDates = (trip, destinationId) => [...new Set(trip.slots.filter((x) => x.destinationId === destinationId).map((x) => x.date))].sort();
 const guestsText = (trip, s) => { const names = displayNames(trip.guests); return s.guestIds.map((id) => names.get(id)).filter(Boolean).join(', '); };
-const field = (label, ...control) => h('label', { class: 'form-field' }, h('span', { class: 'form-label' }, label), ...control);
+// A block of the form. A <div>, never a <label>: a label wrapping buttons made a tap on "+ Bruno" or on a kind act on the FIRST button instead
+// (owner's test of 30 Nov 2026: Bruno replaced Alma; only Spa could be chosen).
+const field = (label, ...control) => h('div', { class: 'form-field' }, h('span', { class: 'form-label' }, label), ...control);
+// The day: a list of the stop's own days ("Sat 28 Aug"), never a calendar that allows other days.
+const dayLabel = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+function daySelect(dates, value) {
+  return h('select', { class: 'text-input', 'aria-label': 'Day' }, dates.map((d) => h('option', { value: d, selected: d === value ? '' : null }, dayLabel(d))));
+}
+// The time: a list in 15-minute steps, from 06:00 to 23:45 (on an iPhone it opens as a wheel, like the alarm clock). A time already saved off
+// the steps (16:10) is kept in the list.
+function timeSelect(value, label = 'Time') {
+  const steps = [];
+  for (let m = 6 * 60; m < 24 * 60; m += 15) steps.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+  if (value && !steps.includes(value)) steps.push(value), steps.sort();
+  return h('select', { class: 'text-input time-select', 'aria-label': label }, steps.map((t) => h('option', { value: t, selected: t === (value || '16:00') ? '' : null }, t)));
+}
 const select = (options, value, attrs = {}) => h('select', { class: 'text-input', ...attrs }, options.map(([v, label]) => h('option', { value: String(v), selected: String(v) === String(value ?? '') ? '' : null }, label)));
 
 async function act(ctx, trip, s, change, done) {
@@ -58,12 +73,13 @@ export function openServiceForm(ctx, tripId, { guestIds = [], service = null } =
   drawKinds();
 
   const stop = select(trip.destinations.map((d) => [d.id, `${d.name} · ${destinationSub(trip, d)}`]), stopNow, { 'aria-label': 'Stop', disabled: service ? '' : null });
-  const date = h('input', { class: 'text-input', type: 'date', 'aria-label': 'Day' });
-  const fitDates = () => { const dates = stopDates(trip, stop.value); date.min = dates[0] ?? ''; date.max = dates.at(-1) ?? ''; if (!date.value || date.value < date.min || date.value > date.max) date.value = service?.when?.date ?? dates[0] ?? ''; };
-  stop.addEventListener('change', fitDates);
-  date.value = service?.when?.date ?? ''; fitDates();
+  // The day is chosen among the stop's own days (rebuilt when the stop changes).
+  const dateBox = h('div', {});
+  let date = daySelect(stopDates(trip, stop.value), service?.when?.date);
+  dateBox.append(date);
+  stop.addEventListener('change', () => { date = daySelect(stopDates(trip, stop.value), date.value); putIn(dateBox, date); });
   const mode = select(WHEN_MODES, service?.when?.mode ?? 'after', { 'aria-label': 'When in the day' });
-  const time = h('input', { class: 'text-input', type: 'time', value: service?.when?.time ?? '16:00', 'aria-label': 'Time' });
+  const time = timeSelect(service?.when?.time ?? '16:00');
   const showTime = () => { time.hidden = !['at', 'after', 'before'].includes(mode.value); };
   mode.addEventListener('change', showTime); showTime();
   const length = select([['', 'No set length'], ...LENGTHS], service?.minutes ?? 90, { 'aria-label': 'Length' });
@@ -93,7 +109,7 @@ export function openServiceForm(ctx, tripId, { guestIds = [], service = null } =
       field('For', whoBox),
       field('What', kinds, title),
       field('Where', stop),
-      field('When', date, h('div', { class: 'row-two' }, mode, time)),
+      field('When', dateBox, h('div', { class: 'row-two' }, mode, time)),
       field('How long', length),
       field('Details', details, h('small', { class: 'muted' }, 'No allergies or medical details here: they have their own field.')),
       field('Price', h('div', { class: 'row-two' }, amount, currency)),
@@ -119,8 +135,8 @@ export function openService(ctx, tripId, serviceId) {
 
   const confirmSheet = () => {
     const from = s.proposal ?? { date: s.when.date, time: s.when.time };
-    const date = h('input', { class: 'text-input', type: 'date', value: s.confirmed?.date ?? from.date ?? '', 'aria-label': 'Day' });
-    const time = h('input', { class: 'text-input', type: 'time', value: s.confirmed?.time ?? from.time ?? '', 'aria-label': 'Time' });
+    const date = daySelect(stopDates(trip, s.destinationId), s.confirmed?.date ?? from.date);
+    const time = timeSelect(s.confirmed?.time ?? from.time);
     const place = h('input', { class: 'text-input', type: 'text', maxlength: '80', value: s.confirmed?.place ?? '', placeholder: 'Where (hotel spa, lobby…)', 'aria-label': 'Where' });
     const provider = h('input', { class: 'text-input', type: 'text', maxlength: '80', value: s.confirmed?.provider ?? '', placeholder: 'Who (therapist, guide, driver)', 'aria-label': 'Who' });
     const amount = h('input', { class: 'text-input', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: s.price ? String(s.price.amount) : '', placeholder: 'Price', 'aria-label': 'Price' });
@@ -132,8 +148,8 @@ export function openService(ctx, tripId, serviceId) {
         price: amount.value.trim() === '' ? null : { amount: Number(amount.value), currency: currency.value }, answer: note.value }, 'Confirmed: the colleague is told') }, 'Confirm') });
   };
   const proposeSheet = () => {
-    const date = h('input', { class: 'text-input', type: 'date', value: s.when.date, 'aria-label': 'Day' });
-    const time = h('input', { class: 'text-input', type: 'time', value: s.when.time ?? '', 'aria-label': 'Time' });
+    const date = daySelect(stopDates(trip, s.destinationId), s.when.date);
+    const time = timeSelect(s.when.time);
     const note = h('input', { class: 'text-input', type: 'text', maxlength: '200', placeholder: 'Why, or other choices (optional)', 'aria-label': 'Note' });
     openSheet({ eyebrow: 'Another time', title: s.title || kindLabel(s.kind), subtitle: `Asked: ${whenText(s.when)}`, body: [h('div', { class: 'row-two' }, date, time), note],
       footer: h('button', { class: 'btn', type: 'button', onclick: () => act(ctx, trip, s, { action: 'propose', proposal: { date: date.value, time: time.value, note: note.value } }, 'Proposal sent') }, 'Propose this time') });
@@ -216,14 +232,13 @@ export function servicesPage(ctx, trip, serviceId) {
 // A guest's own requests, on their page.
 export function guestServicesBlock(ctx, trip, guest) {
   const list = (trip.services ?? []).filter((s) => s.guestIds.includes(guest.id) && s.status !== 'cancelled');
-  const canAsk = ctx.roleFor(trip.id) !== 'viewer' && !trip.archivedAt && !guest.leftAt;
-  if (!list.length && !canAsk) return null;
+  if (!list.length) return null;
   return h('section', {},
     h('h3', { class: 'section-title' }, `Special requests${list.length ? ` (${list.length})` : ''}`),
     list.length ? h('div', { class: 'menu' }, list.map((s) => h('button', { class: 'menu-row', type: 'button', onclick: () => openService(ctx, trip.id, s.id) },
       h('span', { class: 'menu-text' }, h('span', { class: 'menu-label' }, s.title || kindLabel(s.kind)), h('span', { class: 'menu-hint' }, serviceLine(s).split(' · ').slice(1).join(' · '))),
       h('span', { class: `svc-status svc-status--${s.status}` }, STATUS_WORDS[s.status])))) : null,
-    canAsk ? h('button', { class: 'btn btn--plain', type: 'button', onclick: () => openServiceForm(ctx, trip.id, { guestIds: [guest.id] }) }, '+ New request for this guest') : null);
+    null); // the "New request" tile sits with the guest's other actions (views/guest.js)
 }
 
 export const servicesWaitingCount = (trip, me) => servicesToAnswer(trip, me).length;

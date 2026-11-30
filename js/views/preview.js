@@ -44,6 +44,15 @@ function openGuestPreview(ctx, trip) {
   });
 }
 
+// "See as this guest" (a guest's page, owner only): straight into the guest app as that guest, today's date (v0.158.0).
+export function openGuestPreviewFor(ctx, trip, guestId) {
+  const guest = trip.guests.find((g) => g.id === guestId);
+  if (!guest) return;
+  try { const sheet = buildGuestSheet(trip, guest, new Date().toISOString()); sheet.previewDate = new Date().toISOString().slice(0, 10); localStorage.setItem(GUEST_PREVIEW_KEY, JSON.stringify(sheet)); }
+  catch { showToast('Could not prepare the preview.', true); return; }
+  location.href = new URL('guest/?preview=1', location.href).href;
+}
+
 // The sheet that starts a preview. `trip` is the trip being looked at (from Settings), or none (from the Trips screen).
 export function openPreviewSheet(ctx, trip = null) {
   const choice = (role, text) => h('button', { class: 'btn btn--plain', type: 'button', onclick: () => { closeSheet(); ctx.setPreview(role); ctx.go('#/'); } },

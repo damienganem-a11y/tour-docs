@@ -18,7 +18,11 @@ import { putIn } from '../put.js';
 import { face, faceBlock, photoSession } from './faceUi.js';
 import { isSevere } from '../dietary.js';
 import { roomingStop } from './rooming.js';
-import { servicesWaitingCount, guestServicesBlock } from './services.js';
+import { servicesWaitingCount, guestServicesBlock, openServiceForm } from './services.js';
+import { openGuestPreviewFor } from './preview.js';
+import { openNeedsEditor } from './dietEdit.js';
+import { openSheet } from '../ui.js';
+import { icon } from './icons.js';
 import { roomCount, roomOf } from '../rooming.js';
 
 export function guestPage(ctx, trip, guestId) {
@@ -103,7 +107,9 @@ function guestList(ctx, trip) {
                     h('div', { class: 'row-title' }, rowTitle(g)),
                     h('div', { class: 'row-sub' }, partyLabel(trip, g, names)),
                     // A need is flagged on the list (the word only, so it can be read over a shoulder without detail): the page says the rest.
-                    g.dietary ? h('div', { class: `row-flag${isSevere(g.dietary) ? ' row-flag--severe' : ''}` }, isSevere(g.dietary) ? 'Severe allergy' : 'Dietary need') : null),
+                    null),
+                  // A need is a small coloured mark, never words: the list may be read with guests around (owner, 30 Nov 2026). Red = severe.
+                  g.dietary ? h('span', { class: `diet-dot${isSevere(g.dietary) ? ' diet-dot--severe' : ''}`, role: 'img', 'aria-label': isSevere(g.dietary) ? 'Severe allergy' : 'Dietary need' }, '!') : null,
                   h('span', { class: 'row-chev', 'aria-hidden': 'true' }, '›'))))))
     );
   }
@@ -165,13 +171,20 @@ function guestDetail(ctx, trip, guest) {
     h('div', { class: 'guest-card' },
       faceBlock(ctx, trip, guest),
       h('div', { class: 'guest-card-text' },
-        h('h1', { class: 'title' }, names.get(guest.id)),
+        h('h1', { class: 'title guest-name' }, names.get(guest.id),
+          // The allergy is behind a red mark, read on a tap only (owner, 30 Nov 2026: "severe allergy" must never show with guests around).
+          guest.dietary ? h('button', { class: `diet-dot diet-dot--big${isSevere(guest.dietary) ? ' diet-dot--severe' : ''}`, type: 'button', 'aria-label': 'See the allergy or dietary need',
+            onclick: () => openSheet({ eyebrow: names.get(guest.id), title: isSevere(guest.dietary) ? 'Severe allergy' : 'Allergies & diet', cancelLabel: 'Close',
+              body: [h('div', { class: `diet-card${isSevere(guest.dietary) ? ' diet-card--severe' : ''}` }, guest.dietary),
+                ctx.roleFor(trip.id) === 'owner' && !trip.archivedAt ? h('button', { class: 'btn btn--plain', type: 'button', onclick: () => openNeedsEditor(ctx, trip.id, guest.id) }, 'Change') : null] }) }, '!') : null),
         h('div', { class: 'subtitle' }, [guest.seat ? `Seat ${guest.seat}` : null, partyLabel(trip, guest, names), (() => { const stop = roomingStop(trip); const room = roomOf(stop, guest.id); return room ? `Room ${room} in ${stop.name}` : null; })(), guest.age ? `${guest.age} years` : null, guest.easyWalker ? 'Easy Walker' : null].filter(Boolean).join(' · ')))),
-    guest.dietary ? h('div', { class: `diet-card${isSevere(guest.dietary) ? ' diet-card--severe' : ''}` }, h('div', { class: 'diet-card-head' }, isSevere(guest.dietary) ? 'Severe allergy' : 'Allergies & diet'), h('div', {}, guest.dietary)) : null,
     guest.notes ? h('div', { class: 'note-card' }, h('div', { class: 'diet-card-head' }, 'Note'), h('div', {}, guest.notes)) : null,
+    // What can be done for this guest, as clear tiles (owner, 30 Nov 2026: the small grey buttons were hard to see).
+    h('div', { class: 'guest-actions' },
+      ctx.roleFor(trip.id) !== 'viewer' && !trip.archivedAt && !guest.leftAt ? h('button', { class: 'guest-action', type: 'button', onclick: () => openServiceForm(ctx, trip.id, { guestIds: [guest.id] }) }, h('b', {}, '+'), h('span', {}, 'New request')) : null,
+      partyPeople(trip, guest) > 1 ? h('a', { class: 'guest-action', href: `#/trip/${trip.id}/use/party/${guest.id}` }, h('b', {}, String(partyPeople(trip, guest))), h('span', {}, 'Whole party')) : null,
+      ctx.roleFor(trip.id) === 'owner' ? h('button', { class: 'guest-action', type: 'button', onclick: () => openGuestPreviewFor(ctx, trip, guest.id) }, h('b', {}, icon('eye')), h('span', {}, 'See as this guest')) : null),
     guestServicesBlock(ctx, trip, guest),
-    // The whole travel party on one page (only when there is a party).
-    partyPeople(trip, guest) > 1 ? h('a', { class: 'btn btn--plain btn--small', href: `#/trip/${trip.id}/use/party/${guest.id}` }, `See the whole party (${partyPeople(trip, guest)})`) : null,
     // Reached by an old link: this guest left the trip (Settings > Guests brings them back).
     guest.leftAt ? h('p', { class: 'notice' }, 'This guest left the trip. Bring them back in Settings › Guests.') : null,
     upcoming.map((slot) => slotRow(ctx, trip, guest, slot)),

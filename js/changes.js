@@ -199,7 +199,15 @@ export class StaleTripError extends Error { constructor() { super('The trip chan
 export function holdsForOwner(trip, user, changes) {
   const elsewhere = (c) => user?.role === 'advance' && outsideScope(trip, user.scope, c);
   if (changes.some((c) => c?.force === true && !(user?.role === 'advance' && !elsewhere(c)))) return true;
+  // A room number already written is locked (owner's test of 30 Nov 2026): a colleague who changes or removes one asks the owner first.
+  if (user?.role !== 'owner' && changes.some((c) => c?.type === 'set-rooms' && roomOverwrites(trip, c).length > 0)) return true;
   return changes.some(elsewhere);
+}
+
+// The guests whose room, already written, this set-rooms change would replace or remove.
+export function roomOverwrites(trip, c) {
+  const rooms = trip.destinations.find((d) => d.id === c.destinationId)?.rooms ?? {};
+  return Object.entries(c.rooms ?? {}).filter(([id, room]) => rooms[id] && rooms[id] !== String(room ?? '').trim()).map(([id]) => id);
 }
 
 // ---------- 1. Checking changes (changes nothing) ----------
@@ -1654,6 +1662,9 @@ async function doApplyOnce(ctx, tripId, changes, opts = {}) {
     }
     destination.rooms = rooms;
     const changed = Object.keys(c.rooms).filter((id) => (before[id] ?? '') !== (rooms[id] ?? ''));
+    // A room that was already written and changes is logged on the stop, so the Advance and the luggage manager are told (services.js roomMessages).
+    const replaced = changed.filter((id) => before[id]);
+    if (replaced.length) destination.roomLog = [...(destination.roomLog ?? []), ...replaced.map((id) => ({ guestId: id, from: before[id], to: rooms[id] ?? null, at, by: actor.name }))].slice(-30);
     const what = c.what ?? (changed.length === 1
       ? `${names.get(changed[0])}: room ${rooms[changed[0]] ?? 'removed'} in ${destination.name}`
       : `Rooming list of ${destination.name}: ${changed.length} room${changed.length === 1 ? '' : 's'} updated`);

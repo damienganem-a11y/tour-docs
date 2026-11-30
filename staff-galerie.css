@@ -504,3 +504,71 @@ body.sheet-open .toast { top: calc(env(safe-area-inset-top) + 14px); bottom: aut
 .face-group { flex: none; display: inline-flex; }
 .face-group .face + .face { margin-left: -10px; box-shadow: 0 0 0 2px var(--g-surface); }
 .room-guest--group .room-guest-name { line-height: 1.3; }
+
+
+/* =====================================================================================================================================
+   v0.158.0: after the owner's test battery of 30 Nov 2026.
+   ===================================================================================================================================== */
+/* An allergy is a small mark, never words, on lists and on a guest's card (read on a tap). Red = severe, warm = a need. */
+.diet-dot { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 0; background: var(--sand-warn); color: var(--sand-warn-ink); font: 700 13px Inter, sans-serif; }
+.diet-dot--severe { background: #b3261e; color: #fff; }
+.diet-dot--big { width: 30px; height: 30px; font-size: 16px; margin-left: 10px; vertical-align: 4px; cursor: pointer; }
+.row--face .diet-dot { margin-left: auto; }
+.guest-name { display: inline; }
+/* The guest's actions: clear tiles in one row. */
+.guest-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 6px 0 14px; }
+.guest-action { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; padding: 8px; border: 1px solid var(--g-ink); border-radius: 14px; background: var(--g-surface); color: var(--g-ink); font: 600 14px Inter, sans-serif; text-align: center; cursor: pointer; }
+.guest-action b { font: 400 22px/1 var(--g-title); }
+.guest-action:active { background: var(--g-mist); }
+.time-select { font-variant-numeric: tabular-nums; }
+.guest-action b .icon svg { width: 24px; height: 24px; display: block; }
+/* The current tab: a soft pill with dark words and a brass mark, not a solid black block (owner: "all black, not so graceful"). */
+.bottom-tab.is-active { background: var(--g-mist); color: var(--g-ink); font-weight: 650; }
+.bottom-tab.is-active .bottom-tab-icon { color: var(--g-brass); }
+/* Undo, right after a change: one brass pill that says what it takes back, no black frame around it (owner's test). */
+.undo-btn--fresh, .undo-btn--fresh:not(:disabled) { left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); min-height: 50px; padding: 0 18px; border-radius: 25px; background: var(--g-brass); color: #fff; box-shadow: 0 6px 18px rgba(10, 16, 14, .18); flex-direction: row; gap: 10px; }
+.undo-btn--fresh .undo-label { padding: 0; background: none; color: #fff; }
+.undo-btn--fresh .undo-what { flex: 0 1 auto; -webkit-line-clamp: 1; opacity: .95; max-width: 52vw; }
+@keyframes undo-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translateX(-50%); } }
+/* The text size asked once at set-up: three large choices, each written at its own size. */
+.text-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 16px 18px; border: 1px solid var(--g-line); border-radius: 16px; background: var(--g-surface); color: var(--g-ink); text-align: left; cursor: pointer; }
+.text-pick b { font-weight: 600; }
+.text-pick span { color: var(--g-muted); font-size: .9em; }
+.text-pick:active { background: var(--g-mist); }
+.rc-bar .undo-btn--fresh, .rc-bar .undo-btn--fresh:not(:disabled) { transform: none; left: auto; width: auto; max-width: none; border: 1px solid var(--g-ink); border-radius: 14px; background: transparent; color: var(--g-ink); box-shadow: none; }
+.rc-bar .undo-btn--fresh .undo-label { color: inherit; }
+/* Roll call: the travel party's tile next to the name. */
+.rc-party { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 76px; padding: 4px 8px; border: 1px solid var(--g-ink); border-radius: 14px; background: var(--g-surface); color: var(--g-ink); font: 600 14px Inter, sans-serif; cursor: pointer; }
+.rc-party-plus { font: 400 20px/1 var(--g-title); }
+.rc-party:active { background: var(--g-mist); }
+/* Rooming: a room already written shows large and locked; changing it is a second step. */
+.room-locked { display: flex; align-items: baseline; gap: 12px; padding: 14px 0 6px; }
+.room-locked span { font: 600 12px Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--g-muted); }
+.room-locked b { font: 300 52px/1 var(--g-title); }
+.room-warning { color: var(--sand-warn-ink); }
+/* Allergies & diets: the editor's chips, and quieter preference lines. */
+.need-who { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 14px; }
+.need-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.need-chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--g-line); border-radius: 22px; background: var(--g-surface); color: var(--g-ink); font: 500 15px Inter, sans-serif; cursor: pointer; }
+.need-chip.is-on { background: var(--g-ink); border-color: var(--g-ink); color: var(--g-on-ink); }
+.need-summary { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--g-mist); font-size: 15px; }
+button.diet-row { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.diet-row--pref { opacity: .75; }
+/* Conversations in the app's own look (owner's test: "the look of the messaging needs to match the app"), with the guests' photos. */
+.chat { --chat-bg: var(--g-paper); --chat-head: var(--g-surface); --chat-mine: var(--g-ink); --chat-theirs: var(--g-surface); --chat-ink: var(--g-ink); --chat-sub: var(--g-muted); --chat-tick: var(--g-brass); background: var(--chat-bg); color: var(--chat-ink); font-family: Inter, sans-serif; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chat { --chat-bg: var(--g-paper); --chat-head: var(--g-surface); --chat-mine: var(--g-ink); --chat-theirs: var(--g-surface); --chat-ink: var(--g-ink); --chat-sub: var(--g-muted); --chat-tick: var(--g-brass); } }
+:root[data-theme="dark"] .chat { --chat-bg: var(--g-paper); --chat-head: var(--g-surface); --chat-mine: var(--g-ink); --chat-theirs: var(--g-surface); --chat-ink: var(--g-ink); --chat-sub: var(--g-muted); --chat-tick: var(--g-brass); }
+.chat-head { color: var(--g-ink); border-bottom: 1px solid var(--g-line); }
+.chat-head .chat-who b { font: 500 19px var(--g-title); }
+.chat-back, .chat-more { color: var(--g-ink); }
+.chat-bubble { box-shadow: none; border-radius: 16px; padding: 8px 12px 5px; }
+.chat-bubble.is-mine { color: var(--g-on-ink); border-top-right-radius: 4px; }
+.chat-bubble.is-mine .chat-time, .chat-bubble.is-mine .chat-label { color: color-mix(in srgb, var(--g-on-ink) 75%, transparent); }
+.chat-bubble.is-theirs { border: 1px solid var(--g-line); border-top-left-radius: 4px; }
+.chat-label { color: var(--g-brass); }
+.chat-text { font-size: 16.5px; line-height: 1.4; }
+.chat-compose { background: var(--g-paper); border-top: 1px solid var(--g-line); }
+.chat-input { background: var(--g-surface); border: 1px solid var(--g-line); color: var(--g-ink); }
+.chat-send { background: var(--g-ink); color: var(--g-on-ink); }
+.chat-avatar--photo { border-radius: 50%; }
+.inbox-item .chat-avatar--photo { flex: none; }

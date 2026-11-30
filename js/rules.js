@@ -119,7 +119,7 @@ const shortName = (guest, letters) =>
 
 // ---------- Travel parties ----------
 
-// A readable line such as "Couple with Priya S." or "Travelling solo".
+// A readable line such as "Travels with Priya S." or "Travelling solo".
 // We match on the party, never on names: two different couples can both be called Smith.
 export function partyLabel(trip, guest, names) {
   const others = trip.guests.filter((g) => !g.leftAt && g.partyId === guest.partyId && g.id !== guest.id);
@@ -127,8 +127,8 @@ export function partyLabel(trip, guest, names) {
   const who = others.map((o) => names.get(o.id)).join(', ');
   // A party made without being given a type (Settings > Travel parties: no type is ever asked) just says
   // who it is with, plainly, instead of showing a made-up word.
-  const type = trip.parties.find((p) => p.id === guest.partyId)?.type;
-  return type ? `${type} with ${who}` : `Travelling with ${who}`;
+  // Always "Travels with …" (owner's request, 30 Nov 2026: "Couple with" read oddly); the party's type stays in the data for the exports.
+  return `Travels with ${who}`;
 }
 
 // ---------- Who is where ----------

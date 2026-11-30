@@ -4,6 +4,7 @@
 
 import { h } from '../dom.js';
 import { openFullScreen, closeFullScreen } from '../ui.js';
+import { pressable } from '../dom.js';
 import { putIn } from '../put.js';
 import { icon } from './icons.js';
 
@@ -19,7 +20,7 @@ export function practiceHint(state, total = GUESTS.length) {
   if (state.boarded.length < 2) return 'Good. They left the list and the count went up. Tap another name.';
   if (!state.undone) return 'Made a mistake? Tap "Undo" at the bottom: it takes back your last tap. Try it.';
   if (!state.boarded.some((b) => b.vehicle === 2)) return 'Now tap "V2" at the top, then a name: that guest goes into Vehicle 2.';
-  if (state.away.length === 0) return 'One guest is not coming: tap the three dots at the end of their line.';
+  if (state.away.length === 0) return 'One guest is not coming: press and hold their name for a second.';
   return 'Carry on until the list is empty.';
 }
 
@@ -47,10 +48,15 @@ export function openPractice() {
         h('span', { class: 'rc-count-left' }, waiting.length === 0 ? 'Everybody is here' : `${waiting.length} still to come`)),
       h('div', { class: 'vehicles' }, [1, 2].map((n) => h('button', { class: `vehicle${state.vehicle === n ? ' is-selected' : ''}`, type: 'button', onclick: () => change({ ...state, vehicle: n }) },
         h('span', { class: 'vehicle-label' }, `V${n}`), h('span', { class: 'vehicle-count' }, `${inVehicle(n)} on board`)))),
-      waiting.length === 0 ? h('p', { class: 'empty' }, 'Everybody is checked in.') : h('div', {}, waiting.map((name) => h('div', { class: 'rc-line' },
-        h('button', { class: 'rc-guest', type: 'button', onclick: () => { try { navigator.vibrate?.(25); } catch { /* no buzz on this phone */ } change({ ...state, boarded: [...state.boarded, { name, vehicle: state.vehicle }] }); } },
-          h('span', {}, name), h('span', { class: 'rc-tick' }, icon('check'))),
-        h('button', { class: 'rc-more', type: 'button', 'aria-label': `${name}: not coming`, onclick: () => change({ ...state, away: [...state.away, name] }) }, icon('more'))))),
+      waiting.length === 0 ? h('p', { class: 'empty' }, 'Everybody is checked in.') : h('div', {}, waiting.map((name) => {
+        // Like the real roll call: a tap boards the guest; press and hold: "Not coming".
+        const row = h('button', { class: 'rc-guest', type: 'button' }, h('span', { class: 'rc-name' }, name), h('span', { class: 'rc-tick' }, icon('check')));
+        pressable(row, {
+          tap: () => { try { navigator.vibrate?.(25); } catch { /* no buzz on this phone */ } change({ ...state, boarded: [...state.boarded, { name, vehicle: state.vehicle }] }); },
+          long: () => change({ ...state, away: [...state.away, name] }), // a sheet here would close the practice page: marked at once (Undo takes it back)
+        });
+        return h('div', { class: 'rc-line' }, row);
+      })),
       h('div', { class: 'practice-bar' },
         h('button', { class: 'btn btn--plain', type: 'button', disabled: history.length === 0, onclick: () => { state = { ...history.pop(), undone: true }; draw(); } }, 'Undo'),
         h('button', { class: 'btn', type: 'button', onclick: () => change({ ...state, ended: true }) }, 'End roll call')),

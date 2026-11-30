@@ -50,7 +50,8 @@ export function openSearch(ctx, trip, sections = []) {
   openFullScreen({ eyebrow: trip.ref || trip.name, title: 'Search', body: [
     h('div', { class: 'search-bar' }, input, h('button', { class: 'btn btn--plain search-close', type: 'button', onclick: closeFullScreen }, 'Close')),
     results] });
-  setTimeout(() => input.focus(), 50);
+  // Focused at once, inside the tap itself: an iPhone only opens its keyboard for a focus made during the tap (owner's test, 30 Nov 2026).
+  input.focus();
 }
 
 // The search box at the top of Today: it looks like a box, and opens the search page.

@@ -96,3 +96,21 @@ export function parseRooming(text, guests) {
   const oneLine = lines.length + notUnderstood.length === 1 && [...String(text).matchAll(TOKEN)].filter((m) => /\d{3}/.test(m[1])).length > 1;
   return { rooms: oneLine ? {} : rooms, lines: oneLine ? [] : lines, notUnderstood: oneLine ? [] : notUnderstood, oneLine };
 }
+
+// The notifications when a room ALREADY WRITTEN changes (v0.158.0, owner's test of 30 Nov 2026): to the Advance of that stop ('@advance:<stop>',
+// migration 0037) and to the people with the "Luggage manager" job (Settings › Team › Jobs). One message per stop and minute of change, kept on the
+// automatic list for 30 minutes after it (the server robot passes every minute); the key never repeats.
+export function roomMessages(trip, now = new Date()) {
+  const luggage = Object.entries(trip.teamJobs ?? {}).filter(([, jobs]) => jobs.includes('luggage')).map(([email]) => email);
+  const rows = [];
+  for (const d of trip.destinations) {
+    const recent = (d.roomLog ?? []).filter((x) => { const t = Date.parse(x.at); return now.getTime() - t < 30 * 60000 && t <= now.getTime() + 60000; });
+    if (recent.length === 0) continue;
+    const name = (id) => { const g = trip.guests.find((x) => x.id === id); return g ? `${g.first} ${g.last.slice(0, 1)}.` : 'A guest'; };
+    const last = recent[recent.length - 1];
+    rows.push({ auto_key: `room|${d.id}|${last.at}`, send_at: new Date(Date.parse(last.at) + 20000).toISOString(), audience: 'staff', staff_emails: [`@advance:${d.id}`, ...luggage], guest_ids: null,
+      category: 'reminders', priority: 'info', title: `Room changed in ${d.name}`.slice(0, 80),
+      body: recent.map((x) => `${name(x.guestId)}: ${x.from} → ${x.to ?? 'no room'}`).join(' · ').concat(` (by ${last.by})`).slice(0, 200) });
+  }
+  return rows;
+}

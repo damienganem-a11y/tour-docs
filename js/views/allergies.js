@@ -6,7 +6,8 @@
 import { h } from '../dom.js';
 import { displayNames, guestPlace, plain, partyLabel } from '../rules.js';
 import { pageHead } from './chrome.js';
-import { dietaryList } from '../dietary.js';
+import { dietaryList, isPreferenceOnly } from '../dietary.js';
+import { openNeedsEditor, openNeedsImport } from './dietEdit.js';
 import { face } from './faceUi.js';
 import { putIn } from '../put.js';
 
@@ -38,6 +39,7 @@ function placesOfToday(trip) {
 }
 
 export function allergiesPage(ctx, trip) {
+  const owner = ctx.roleFor(trip.id) === 'owner'; // writing needs is the owner's (set-dietary); colleagues read
   const names = displayNames(trip.guests);
   const { rows, counts, other } = dietaryList(trip.guests, (g) => names.get(g.id));
   const places = placesOfToday(trip);
@@ -56,9 +58,9 @@ export function allergiesPage(ctx, trip) {
       && words.every((w) => plain(`${r.guest.first} ${r.guest.last} ${r.text}`).includes(w)));
     countLine.textContent = rows.length === 0 ? '' : `${shown.length} guest${shown.length === 1 ? '' : 's'}${here ? ` · ${here.label}` : ''}`;
     putIn(listBox, ...(rows.length === 0
-      ? [h('p', { class: 'empty' }, 'No guest has an allergy or a dietary need written down. They are written in Settings › Guests, on each guest.')]
+      ? [h('p', { class: 'empty' }, 'No guest has an allergy or a dietary need written down yet. "+ Add a need", or "Import from Excel".')]
       : shown.length === 0 ? [h('p', { class: 'empty' }, 'Nobody matches.')]
-      : shown.map((r) => h('a', { class: `diet-row${r.severe ? ' diet-row--severe' : ''}`, href: `#/trip/${trip.id}/use/guest/${r.guest.id}` },
+      : shown.map((r) => h(owner ? 'button' : 'a', { class: `diet-row${r.severe ? ' diet-row--severe' : ''}${isPreferenceOnly(r.text) ? ' diet-row--pref' : ''}`, ...(owner ? { type: 'button', onclick: () => openNeedsEditor(ctx, trip.id, r.guest.id) } : { href: `#/trip/${trip.id}/use/guest/${r.guest.id}` }) },
           face(r.guest, 64),
           h('span', { class: 'diet-main' },
             h('span', { class: 'diet-name' }, names.get(r.guest.id), r.guest.seat ? h('small', {}, ` · Seat ${r.guest.seat}`) : null),
@@ -73,7 +75,10 @@ export function allergiesPage(ctx, trip) {
 
   draw();
   return h('div', {},
-    pageHead({ back: { href: `#/trip/${trip.id}/use/guest`, label: 'Guests' }, title: 'Allergies & diets', subtitle: rows.length ? `${rows.length} guest${rows.length === 1 ? '' : 's'} with a need. Tap one to see their trip.` : null }),
+    owner && !trip.archivedAt ? h('div', { class: 'card-actions' },
+      h('button', { class: 'btn btn--small', type: 'button', onclick: () => openNeedsEditor(ctx, trip.id) }, '+ Add a need'),
+      h('button', { class: 'btn btn--small btn--plain', type: 'button', onclick: () => openNeedsImport(ctx, trip.id) }, 'Import from Excel')) : null,
+    pageHead({ back: { href: `#/trip/${trip.id}/use/guest`, label: 'Guests' }, title: 'Allergies & diets', subtitle: rows.length ? `${rows.length} guest${rows.length === 1 ? '' : 's'} with a need. Tap one to change it.` : null }),
     rows.length ? h('nav', { class: 'strip strip--small', 'aria-label': 'Which need' }, chip('All', null), counts.map(([tag, n]) => chip(tag, tag, n)), other ? chip('Other', 'Other', other) : null) : null,
     places.length ? h('select', { class: 'text-input', 'aria-label': 'Where today', onchange: (e) => { whereFilter = e.target.value; ctx.refresh(); } },
       h('option', { value: 'all', selected: whereFilter === 'all' ? '' : null }, 'Everyone on the trip'),

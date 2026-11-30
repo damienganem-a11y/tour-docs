@@ -356,3 +356,4 @@ html, body, main { background: var(--g-paper); color: var(--g-ink); }
 .gal-service span { font-size: 14px; color: var(--g-muted); }
 .gal-service-price { color: var(--g-ink) !important; font-weight: 500; }
 .gal-service-note { font-style: italic; }
+.gal-service--day { padding: 10px 0 4px; border-bottom: 0; border-top: 1px dashed var(--g-line); }

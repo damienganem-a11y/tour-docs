@@ -44,7 +44,7 @@ export function guestMessagesSettingsPage(ctx, trip, { embedded = false } = {}) 
     const forGuest = () => ctx.guestMessagesFor(trip.id).filter((m) => m.guest_id === guestId);
     const stop = ctx.onGuestMessages(() => { chat.redraw(); ctx.openGuestConversation(trip.id, guestId); }); // a message arriving while the window is open is read at once
     const chat = openChat({
-      title: fullName(guestId), name: fullName(guestId), subtitle: 'Kept as a record: messages cannot be edited or deleted',
+      title: fullName(guestId), name: fullName(guestId), photo: trip.guests.find((g) => g.id === guestId)?.photo ?? null, subtitle: 'Kept as a record: messages cannot be edited or deleted',
       getMessages: forGuest, isMine: mineOf,
       labelOf: (m) => (m.direction === 'staff' ? staffDisplayName(m.sender_name, label) : ''),
       note: 'Please do not ask guests for allergies or medical details here: they have their own field.',
@@ -134,7 +134,7 @@ export function guestMessagesSettingsPage(ctx, trip, { embedded = false } = {}) 
   function row(c) {
     let timer = null; let held = false;
     const item = h('button', { class: `inbox-item${c.dot ? ' is-unread' : ''}`, type: 'button', 'aria-label': `${c.name}${c.dot ? ', unread' : ''}` },
-      avatar(c.name, 48),
+      avatar(c.name, 48, trip.guests.find((g) => g.id === c.guestId)?.photo ?? null),
       h('div', { class: 'inbox-main' },
         h('div', { class: 'inbox-line' }, h('span', { class: 'inbox-name' }, c.name), h('span', { class: 'inbox-time' }, c.time)),
         h('div', { class: 'inbox-preview' }, h('span', {}, `${c.mine ? 'You: ' : ''}${c.preview}`),

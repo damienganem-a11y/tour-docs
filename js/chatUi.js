@@ -22,7 +22,9 @@ function el(tag, props = {}, ...children) {
 }
 
 // The round picture with initials, in a colour of its own.
-export function avatar(name, size = 40) {
+// photo (optional): the guest's face (faces.js), shown instead of the initials (v0.158.0: "it should display the photo, as we have them").
+export function avatar(name, size = 40, photo = null) {
+  if (photo) return el('img', { class: 'chat-avatar chat-avatar--photo', src: photo, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover`, 'aria-hidden': 'true' });
   return el('span', { class: 'chat-avatar', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:hsl(${hueOf(name)} 45% 40%)`, 'aria-hidden': 'true' }, initialsOf(name));
 }
 
@@ -40,7 +42,7 @@ export function openChat(options) {
   const error = el('div', { class: 'chat-error', role: 'alert', hidden: '' });
   const menuBox = el('div', { class: 'chat-menu', hidden: '' });
   const back = el('button', { class: 'chat-back', type: 'button', 'aria-label': 'Back', onclick: () => leave() }, '‹');
-  const header = el('div', { class: 'chat-head' }, back, avatar(options.name ?? options.title, 38),
+  const header = el('div', { class: 'chat-head' }, back, avatar(options.name ?? options.title, 38, options.photo ?? null),
     el('div', { class: 'chat-who' }, el('b', {}, options.title), options.subtitle ? el('small', {}, options.subtitle) : null),
     options.menu?.length ? el('button', { class: 'chat-more', type: 'button', 'aria-label': 'More', onclick: () => { menuBox.hidden = !menuBox.hidden; } }, '⋯') : null);
   // Saved answers (staff side): a ⚡ button opens them above the writing box; one tap puts the sentence in the box, ready to send or to change.

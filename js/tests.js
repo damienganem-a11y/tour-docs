@@ -27,6 +27,8 @@ import { nextTour, programToday, toursOfToday, mainTour } from './views/today.js
 import { currentSlot } from './views/destination.js';
 import { HELP } from './views/help.js';
 import { centreSquare } from './faces.js';
+import { readNeeds, writeNeeds, isPreferenceOnly, parseNeedsPaste } from './dietary.js';
+import { roomMessages } from './rooming.js';
 import { searchTrip, matches } from './search.js';
 import { changesSince } from './sinceLast.js';
 import { roomingRows, parseRooming, byRoom } from './rooming.js';
@@ -254,7 +256,7 @@ check('Two guests "Maria M." get letters added: Maria Mb. and Maria Mo.',
   check('Accented letters count as letters ("Zoë Åb." and "Zoë Åg.")', accent.get('a') === 'Zoë Åb.' && accent.get('b') === 'Zoë Åg.');
 }
 check('Search ignores accents: Grünewald / Sørensen / Lucía', plain('Grünewald') === 'grunewald' && plain('Sørensen') === 'sorensen' && plain('Lucía') === 'lucia');
-check('The party line reads "Couple with Priya S."', partyLabel(trip, guest('G001'), names) === 'Couple with Priya S.', partyLabel(trip, guest('G001'), names));
+check('The party line reads "Travels with Priya S."', partyLabel(trip, guest('G001'), names) === 'Travels with Priya S.', partyLabel(trip, guest('G001'), names));
 check('A guest travelling alone reads "Travelling solo"', trip.parties.filter((p) => p.type === 'Solo').length === 10
   && partyLabel(trip, trip.guests.find((g) => trip.parties.find((p) => p.id === g.partyId).type === 'Solo'), names) === 'Travelling solo');
 
@@ -1667,7 +1669,7 @@ const restoredExactly = (a, b) => JSON.stringify({ ...a, changeCount: 0 }) === J
   const soloPartyId = guest(otherSoloRef).partyId;
   const paired = await applyChange(ctx6, trip.id, { type: 'join-party', guestId: guest(soloRef).id, partyId: soloPartyId });
   check('Joining a solo guest just works, no type asked or needed', paired.ok
-    && partyLabel(ctx6.state, ctx6.state.guests.find((g) => g.ref === otherSoloRef), displayNames(ctx6.state.guests)) === `Travelling with ${displayNames(ctx6.state.guests).get(guest(soloRef).id)}`, paired.error);
+    && partyLabel(ctx6.state, ctx6.state.guests.find((g) => g.ref === otherSoloRef), displayNames(ctx6.state.guests)) === `Travels with ${displayNames(ctx6.state.guests).get(guest(soloRef).id)}`, paired.error);
   check('Refused: joining a party the guest is already in', !(await applyChange(ctx6, trip.id, { type: 'join-party', guestId: guest(soloRef).id, partyId: soloPartyId })).ok);
   await applyChange(ctx6, trip.id, { type: 'undo' });
   check('Undo of a party-creating join: exactly back to two solo guests', restoredExactly(ctx6.state, before6));
@@ -1684,8 +1686,8 @@ const restoredExactly = (a, b) => JSON.stringify({ ...a, changeCount: 0 }) === J
     && ctx7.state.parties.length === partyCountBefore7 + 1, created.error);
   check('The journal names everybody in the new party, alphabetically', summarize(groupBatches(ctx7.entries).at(-1)).startsWith('New travel party: ')
     && trioRefs.every((r) => summarize(groupBatches(ctx7.entries).at(-1)).includes(namesNow().get(guest(r).id))));
-  check('partyLabel reads plainly: "Travelling with X, Y" (no made-up type)',
-    partyLabel(ctx7.state, ctx7.state.guests.find((g) => g.ref === soloRef), namesNow()).startsWith('Travelling with '));
+  check('partyLabel reads plainly: "Travels with X, Y" (no made-up type)',
+    partyLabel(ctx7.state, ctx7.state.guests.find((g) => g.ref === soloRef), namesNow()).startsWith('Travels with '));
   check('Refused: picking only one guest, the same guest twice, or someone not in the trip',
     !(await applyChange(ctx7, trip.id, { type: 'create-party', guestIds: [guest('G001').id] })).ok
     && !(await applyChange(ctx7, trip.id, { type: 'create-party', guestIds: [guest('G001').id, guest('G001').id] })).ok
@@ -1758,7 +1760,7 @@ const restoredExactly = (a, b) => JSON.stringify({ ...a, changeCount: 0 }) === J
       const two = { ...s0, boarded: [{ name: 'A', vehicle: 1 }, { name: 'B', vehicle: 1 }] };
       check('The practice roll call coaches step by step: tap a name, try Undo, use Vehicle 2, the three dots, then End',
         /tap their name/.test(practiceHint(s0)) && /Undo/.test(practiceHint(two)) && /V2/.test(practiceHint({ ...two, undone: true }))
-        && /three dots/.test(practiceHint({ ...two, undone: true, boarded: [...two.boarded, { name: 'C', vehicle: 2 }] }))
+        && /press and hold/.test(practiceHint({ ...two, undone: true, boarded: [...two.boarded, { name: 'C', vehicle: 2 }] }))
         && /End roll call/.test(practiceHint({ ...s0, boarded: [{ name: 'A', vehicle: 1 }], away: ['B'] }, 2)) && /Nothing was saved/.test(practiceHint({ ...s0, ended: true })));
     }
     check('Every main page has its three lines of help', ['today', 'tours', 'dining', 'guests', 'messages', 'rollcall'].every((k) => HELP[k]?.title && HELP[k].lines.length === 3));
@@ -3010,6 +3012,30 @@ function readZip(bytes) {
     && !validateChanges(ctxS.state, { id: 'u2', role: 'team', name: 'Kim' }, [{ type: 'service', action: 'settings', settings: { guestSeesPending: true, guestSeesPrice: true } }]).ok);
   check('Saying "not possible" needs a reason', !(await applyChange(ctxS, trip.id, { type: 'service', action: 'decline', destinationId: d.id, serviceId: s1.id, answer: ' ' })).ok);
   check('The sheet of a guest carries their requests (guestSheet)', Array.isArray(buildGuestSheet(ctxS.state, a, new Date().toISOString()).services));
+}
+
+// --- After the owner's test battery of 30 Nov 2026 (v0.158.0) ---
+{
+  const n = readNeeds('Allergy (severe): Nuts, Shellfish\nPreference: Vegetarian\nno raw onion');
+  check('A need written with buttons is read back: kinds, items, severe, the rest as a note', n.allergy.items.join() === 'Nuts,Shellfish' && n.allergy.severe && n.preference.items.join() === 'Vegetarian' && n.note === 'no raw onion');
+  check('…and written again the same way, one line per kind', writeNeeds(n) === 'Allergy (severe): Nuts, Shellfish\nPreference: Vegetarian\nNote: no raw onion' && writeNeeds(readNeeds('')) === '');
+  check('Only preferences is shown quieter; an allergy is not', isPreferenceOnly('Preference: Vegetarian') && !isPreferenceOnly('Allergy: Nuts\nPreference: Vegetarian'));
+  const gs = [{ id: '1', first: 'Anna', last: 'Alder' }, { id: '2', first: 'Ben', last: 'Alder' }, { id: '3', first: 'Carla', last: 'Brightwell' }];
+  const pasted = parseNeedsPaste('Anna Alder\tNut allergy (severe)\nBrightwell\tCarla\tVegetarian\nBen Alder gluten free\nNobody\tx', gs);
+  check('Needs pasted from Excel: a name cell and a need cell, a first and last name in two cells, a plain line; an unknown name is set aside',
+    JSON.stringify(pasted.found) === '[{"guestId":"1","text":"Nut allergy (severe)"},{"guestId":"3","text":"Vegetarian"},{"guestId":"2","text":"gluten free"}]' && pasted.notUnderstood.length === 1);
+  const ctxR = makeCtx(); const d = ctxR.state.destinations[0]; const [a, b] = ctxR.state.guests;
+  await applyChange(ctxR, trip.id, { type: 'set-rooms', destinationId: d.id, rooms: { [a.id]: '412' } });
+  const kim = { id: 'u2', role: 'team', name: 'Kim' };
+  check('A room already written is locked: a colleague who changes it waits for the owner; writing a new one does not',
+    holdsForOwner(ctxR.state, kim, [{ type: 'set-rooms', destinationId: d.id, rooms: { [a.id]: '500' } }]) && !holdsForOwner(ctxR.state, kim, [{ type: 'set-rooms', destinationId: d.id, rooms: { [b.id]: '500' } }])
+    && !holdsForOwner(ctxR.state, { id: 'o', role: 'owner' }, [{ type: 'set-rooms', destinationId: d.id, rooms: { [a.id]: '500' } }]));
+  await applyChange(ctxR, trip.id, { type: 'set-rooms', destinationId: d.id, rooms: { [a.id]: '500' } });
+  const log = ctxR.state.destinations[0].roomLog ?? [];
+  const msgs = roomMessages({ ...ctxR.state, teamJobs: { 'lu@example.com': ['luggage'] } }, new Date(Date.parse(log.at(-1)?.at ?? 0) + 60000));
+  check('A changed room is logged on the stop and told to the Advance of that stop and the luggage manager', log.length === 1 && log[0].from === '412' && log[0].to === '500'
+    && msgs.length === 1 && msgs[0].staff_emails.join() === `@advance:${d.id},lu@example.com` && /412 → 500/.test(msgs[0].body));
+  check('Writing a room for the first time is not logged as a change', log.every((x) => x.guestId === a.id));
 }
 
 // --- Tour information for guests (activity.info) ---

@@ -10,6 +10,7 @@ export const TEAM_JOBS = [
   { key: 'groups', label: 'Colour groups', hint: 'prepares the colours of each tour and validates them' },
   { key: 'reconfirm', label: 'Local team', hint: 'reconfirms the guides and drivers before each tour' },
   { key: 'messages', label: 'Guest messages', hint: 'answers the guests' },
+  { key: 'luggage', label: 'Luggage manager', hint: 'is told when a room number changes; later, the luggage tracking' }, // v0.158.0
 ];
 
 export const jobsOf = (trip, email) => (email ? trip.teamJobs?.[String(email).toLowerCase()] ?? [] : []);
