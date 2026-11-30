@@ -473,3 +473,21 @@ span.svc-person { cursor: default; }
 @media (max-width: 380px) { .svc-row .svc-status { display: none; } }
 /* While a sheet is open, a message ("Saved", an error) shows at the TOP of the screen, never over the sheet's own buttons. */
 body.sheet-open .toast { top: calc(env(safe-area-inset-top) + 14px); bottom: auto !important; }
+
+
+/* =====================================================================================================================================
+   v0.156.0: the lock screen is a 4-digit PIN with a keypad.
+   ===================================================================================================================================== */
+.pin-screen { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: calc(env(safe-area-inset-top) + 48px); }
+.pin-screen .page-head { margin-bottom: 26px; }
+.pin-dots { display: flex; gap: 18px; justify-content: center; margin: 4px 0 10px; }
+.pin-dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--g-ink); transition: background .12s; }
+.pin-dot.is-on { background: var(--g-ink); }
+.pin-dots.is-wrong { animation: pin-shake .35s ease; }
+@keyframes pin-shake { 25% { transform: translateX(-10px); } 50% { transform: translateX(10px); } 75% { transform: translateX(-5px); } }
+.pin-message { min-height: 24px; margin-bottom: 18px; font-size: 16px; color: var(--sand-alert); }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 80px); gap: 16px 26px; justify-content: center; }
+.pin-key { width: 80px; height: 80px; border-radius: 50%; border: 1px solid var(--g-line); background: var(--g-surface); color: var(--g-ink); font: 300 32px var(--g-title); cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.pin-key:active { background: var(--g-mist); }
+.pin-key--word { border: 0; background: none; font: 600 15px Inter, sans-serif; }
+@media (prefers-reduced-motion: reduce) { .pin-dots.is-wrong { animation: none; } }
