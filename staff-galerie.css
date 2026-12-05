@@ -572,3 +572,7 @@ button.diet-row { width: 100%; text-align: left; font: inherit; cursor: pointer;
 .chat-send { background: var(--g-ink); color: var(--g-on-ink); }
 .chat-avatar--photo { border-radius: 50%; }
 .inbox-item .chat-avatar--photo { flex: none; }
+
+/* ---------- v0.159.0 (5 Dec 2026): guest names in a tour can be held down to move them ---------- */
+/* No iPhone "copy / look up" bubble on a held name: the hold opens the move sheet instead. */
+.chips .chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }

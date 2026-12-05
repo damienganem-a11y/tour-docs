@@ -26,7 +26,7 @@
 // they are already, individually, "booked for dinner this evening" (the ordinary book-dinner change
 // refuses that on purpose, to avoid silently stealing someone from an unrelated table).
 
-import { h } from '../dom.js';
+import { h, pressable } from '../dom.js';
 import { applyChange } from '../changes.js';
 import { openSheet, closeSheet, showToast, openFullScreen, closeFullScreen } from '../ui.js';
 import {
@@ -160,10 +160,12 @@ function tableCard(ctx, trip, names, slot, booking, title) {
   return h('div', { class: `card${isSpecial ? ' card--warn card--special' : ''}` },
     head,
     h('div', { class: 'chips' },
-      [...guests].sort(alphabetical(names)).map((g) => h('button', {
-        class: 'chip', type: 'button', disabled: Boolean(trip.archivedAt),
-        onclick: () => startMove(ctx, trip, g, slot),
-      }, names.get(g.id)))),
+      // A tap or a long press moves the guest (the same gesture as in the roll call, 5 Dec 2026).
+      [...guests].sort(alphabetical(names)).map((g) => {
+        const chip = h('button', { class: 'chip', type: 'button', disabled: Boolean(trip.archivedAt) }, names.get(g.id));
+        pressable(chip, { tap: () => startMove(ctx, trip, g, slot), long: () => startMove(ctx, trip, g, slot) });
+        return chip;
+      })),
     h('div', { class: 'card-actions' },
       h('button', {
         class: 'btn btn--small btn--plain', type: 'button', disabled: Boolean(trip.archivedAt),

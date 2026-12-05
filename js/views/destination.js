@@ -6,7 +6,7 @@
 // Tap a name to move that guest. A guest who is in the tour by force (a move into a full tour) is shown in
 // orange, first in the list; tapping that name shows who approved it and who added them.
 
-import { h } from '../dom.js';
+import { h, pressable } from '../dom.js';
 import { formatTime, formatWeekdayDate } from '../time.js';
 import { alphabetical, displayNames, whoIsWhere, capacityInfo, capacityWords, countIn, slotLabel, colorOf, tourSplitState } from '../rules.js';
 import { pageHead, accentTitle, destinationMenu, destinationSub } from './chrome.js';
@@ -182,15 +182,19 @@ function guestCard(ctx, trip, slot, { key, title, detail, countText, bad = false
         sorted.length === 0
           ? (cancelled ? null : h('p', { class: 'muted nobody' }, 'Nobody'))
           : h('div', {},
-              trip.archivedAt ? null : h('p', { class: 'sheet-hint' }, 'Tap a name to move that guest.'),
+              trip.archivedAt ? null : h('p', { class: 'sheet-hint' }, 'Tap or hold a name to move that guest to another tour.'),
               h('div', { class: 'chips chips--list' }, sorted.map((g) => {
               const entry = forcedOf?.(g);
-              return h('button', {
+              const chip = h('button', {
                 class: `chip${entry ? ' chip--forced' : ''}`, type: 'button',
                 disabled: Boolean(trip.archivedAt),
                 'aria-label': entry ? `${names.get(g.id)}, forced into this tour. Tap to see who approved it.` : null,
-                onclick: () => (entry ? showForcedInfo(ctx, trip, g, slot, entry, openDetails) : startMove(ctx, trip, g, slot)),
               }, colourOfGuest?.(g) ? h('span', { class: 'swatch', style: `background:${colourOfGuest(g).hex};margin-right:6px`, role: 'img', 'aria-label': colourOfGuest(g).name }) : null, names.get(g.id));
+              // A tap AND a long press both move the guest (owner's test, 5 Dec 2026: in the roll call a long press moves someone, so the
+              // finger tries the same here; a hold used to do nothing).
+              const run = () => (entry ? showForcedInfo(ctx, trip, g, slot, entry, openDetails) : startMove(ctx, trip, g, slot));
+              pressable(chip, { tap: run, long: run });
+              return chip;
             }))),
         waitlist && waitlist.waiting.length > 0 ? waitlistSection(ctx, trip, slot, waitlist, names) : null,
         // The local team of this tour (guides, drivers): call, text, WhatsApp, reconfirm (Settings > Local team).
