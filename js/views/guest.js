@@ -16,7 +16,7 @@ import { USE_UNDO_SCOPE } from '../journal.js';
 import { partiesOf } from './party.js';
 import { putIn } from '../put.js';
 import { face, faceBlock, photoSession } from './faceUi.js';
-import { isSevere } from '../dietary.js';
+import { isAllergy } from '../dietary.js';
 import { roomingStop } from './rooming.js';
 import { servicesWaitingCount, guestServicesBlock, openServiceForm } from './services.js';
 import { openGuestPreviewFor } from './preview.js';
@@ -109,7 +109,7 @@ function guestList(ctx, trip) {
                     // A need is flagged on the list (the word only, so it can be read over a shoulder without detail): the page says the rest.
                     null),
                   // A need is a small coloured mark, never words: the list may be read with guests around (owner, 30 Nov 2026). Red = severe.
-                  g.dietary ? h('span', { class: `diet-dot${isSevere(g.dietary) ? ' diet-dot--severe' : ''}`, role: 'img', 'aria-label': isSevere(g.dietary) ? 'Severe allergy' : 'Dietary need' }, '!') : null,
+                  g.dietary ? h('span', { class: `diet-dot${isAllergy(g.dietary) ? ' diet-dot--severe' : ''}`, role: 'img', 'aria-label': isAllergy(g.dietary) ? 'Allergy' : 'Preference' }, '!') : null,
                   h('span', { class: 'row-chev', 'aria-hidden': 'true' }, '›'))))))
     );
   }
@@ -173,9 +173,9 @@ function guestDetail(ctx, trip, guest) {
       h('div', { class: 'guest-card-text' },
         h('h1', { class: 'title guest-name' }, names.get(guest.id),
           // The allergy is behind a red mark, read on a tap only (owner, 30 Nov 2026: "severe allergy" must never show with guests around).
-          guest.dietary ? h('button', { class: `diet-dot diet-dot--big${isSevere(guest.dietary) ? ' diet-dot--severe' : ''}`, type: 'button', 'aria-label': 'See the allergy or dietary need',
-            onclick: () => openSheet({ eyebrow: names.get(guest.id), title: isSevere(guest.dietary) ? 'Severe allergy' : 'Allergies & diet', cancelLabel: 'Close',
-              body: [h('div', { class: `diet-card${isSevere(guest.dietary) ? ' diet-card--severe' : ''}` }, guest.dietary),
+          guest.dietary ? h('button', { class: `diet-dot diet-dot--big${isAllergy(guest.dietary) ? ' diet-dot--severe' : ''}`, type: 'button', 'aria-label': 'See the allergy or dietary need',
+            onclick: () => openSheet({ eyebrow: names.get(guest.id), title: isAllergy(guest.dietary) ? 'Allergy' : 'Preference', cancelLabel: 'Close',
+              body: [h('div', { class: `diet-card${isAllergy(guest.dietary) ? ' diet-card--severe' : ''}` }, guest.dietary),
                 ctx.roleFor(trip.id) === 'owner' && !trip.archivedAt ? h('button', { class: 'btn btn--plain', type: 'button', onclick: () => openNeedsEditor(ctx, trip.id, guest.id) }, 'Change') : null] }) }, '!') : null),
         h('div', { class: 'subtitle' }, [guest.seat ? `Seat ${guest.seat}` : null, partyLabel(trip, guest, names), (() => { const stop = roomingStop(trip); const room = roomOf(stop, guest.id); return room ? `Room ${room} in ${stop.name}` : null; })(), guest.age ? `${guest.age} years` : null, guest.easyWalker ? 'Easy Walker' : null].filter(Boolean).join(' · ')))),
     guest.notes ? h('div', { class: 'note-card' }, h('div', { class: 'diet-card-head' }, 'Note'), h('div', {}, guest.notes)) : null,

@@ -2,7 +2,7 @@
 // page can be filtered ("Gluten: 3 guests"). Pure: no screen. The full text written by the owner is always shown too: a tag only helps to find.
 // Never used in an export, never in the journal (CLAUDE.md).
 
-// [tag, words that mean it]. Order = the order of the filter chips. A severe allergy first, then intolerances, then diets.
+// [tag, words that mean it]: used to group the same need written in different words ("Peanuts" and "Nuts").
 import { plain } from './rules.js';
 
 export const DIET_TAGS = [
@@ -23,7 +23,6 @@ export const DIET_TAGS = [
   ['No alcohol', /\b(no alcohol|alcohol[- ]free|teetotal|non[- ]?alcoholic)\b/i],
   ['Diabetic', /\b(diabetic|diabetes|sugar[- ]free|no sugar)\b/i],
 ];
-const SEVERE = /\b(severe|anaphyla\w*|epipen|epi-pen|life[- ]threatening|deadly)\b/i;
 
 // The tags of one text, in the order above. "Vegan" also counts as vegetarian? No: each tag is only what is written.
 export function dietTags(text) {
@@ -33,61 +32,103 @@ export function dietTags(text) {
   return DIET_TAGS.filter(([tag, pattern]) => (tag === 'Fish' ? pattern.test(t.replace(/shellfish/gi, '')) : pattern.test(t))).map(([tag]) => tag);
 }
 
-// A need written as dangerous (anaphylaxis, EpiPen, severe): shown first, in red.
-export const isSevere = (text) => SEVERE.test(String(text ?? ''));
+// ---------- Two levels only (owner's decision, 6 Dec 2026) ----------
+// "Allergies, which are mandatory because they are a medical problem and must be respected, and preferences. Two alert levels, that's all."
+// So: ALLERGY (red, medical, must be respected; intolerances such as lactose or coeliac count here) and PREFERENCE (everything else: vegetarian,
+// halal, no pork...). No "severe" level and no "requirement" level any more: texts written before with "Allergy (severe):" or "Requirement:"
+// are still read (a severe allergy is an allergy; a medical requirement such as coeliac is an allergy, the rest a preference).
 
-// The guests with a need, the severe ones first, then by name; and how many guests carry each tag.
-// guests: the trip's guests; nameOf: (guest) => shown name.
-export function dietaryList(guests, nameOf) {
-  const withNeed = guests.filter((g) => !g.leftAt && String(g.dietary ?? '').trim());
-  const rows = withNeed.map((g) => ({ guest: g, text: g.dietary.trim(), tags: dietTags(g.dietary), severe: isSevere(g.dietary) }))
-    .sort((a, b) => Number(b.severe) - Number(a.severe) || nameOf(a.guest).localeCompare(nameOf(b.guest)));
-  const counts = DIET_TAGS.map(([tag]) => [tag, rows.filter((r) => r.tags.includes(tag)).length]).filter(([, n]) => n > 0);
-  const other = rows.filter((r) => r.tags.length === 0).length;
-  return { rows, counts, other };
-}
-
-// ---------- Writing a need with buttons (v0.158.0, owner's test of 30 Nov 2026) ----------
-// The text stays ONE field (guest.dietary: exports, the restaurant sheet and the archive erasing all read it), written in plain lines:
-//   "Allergy (severe): Nuts, Shellfish"   "Requirement: Halal"   "Preference: Vegetarian"   "Note: no raw onion"
-// The editor reads such lines back; any other text is kept as the note.
-export const NEED_KINDS = [['allergy', 'Allergy'], ['requirement', 'Requirement'], ['preference', 'Preference']];
+export const NEED_KINDS = [['allergy', 'Allergy'], ['preference', 'Preference']];
 export const NEED_ITEMS = {
-  allergy: ['Nuts', 'Peanuts', 'Shellfish', 'Fish', 'Gluten', 'Dairy', 'Egg', 'Sesame', 'Soy'],
-  requirement: ['Coeliac (no gluten)', 'Lactose free', 'Halal', 'Kosher', 'Vegan', 'Diabetic', 'No pork', 'No alcohol'],
-  preference: ['Vegetarian', 'Pescatarian', 'No red meat', 'Low salt', 'No spicy food'],
+  allergy: ['Nuts', 'Peanuts', 'Shellfish', 'Fish', 'Gluten', 'Coeliac', 'Dairy', 'Lactose', 'Egg', 'Sesame', 'Soy', 'Diabetic'],
+  preference: ['Vegetarian', 'Vegan', 'Pescatarian', 'Halal', 'Kosher', 'No pork', 'No alcohol', 'No red meat', 'Low salt', 'No spicy food'],
 };
+// A medical item written under the old "Requirement:" line becomes an allergy.
+const MEDICAL = /coeliac|celiac|lactose|diabet|gluten|intoleran/i;
+// Free text (typed or imported from Excel) is an allergy when it says so, or names something medical. When in doubt, allergy: safer.
+const ALLERGY_WORDS = /allerg|anaphyla|epi-?pen|intoleran|coeliac|celiac|diabet|lactose|gluten|\b(pea)?nuts?\b|shellfish|sesame|\bsevere\b/i;
 const LINE = /^(allergy|requirement|preference|note)(\s*\(severe\))?\s*:\s*(.*)$/i;
 
-// Text -> { allergy: { items, severe }, requirement: { items }, preference: { items }, note }
+// Text -> { allergy: { items }, preference: { items }, note }
 export function readNeeds(text) {
-  const out = { allergy: { items: [], severe: false }, requirement: { items: [] }, preference: { items: [] }, note: '' };
+  const out = { allergy: { items: [] }, preference: { items: [] }, note: '' };
   const loose = [];
   for (const line of String(text ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
     const m = line.match(LINE);
     if (!m) { loose.push(line); continue; }
     const kind = m[1].toLowerCase();
     if (kind === 'note') { loose.push(m[3]); continue; }
-    out[kind].items.push(...m[3].split(',').map((x) => x.trim()).filter(Boolean));
-    if (kind === 'allergy' && m[2]) out.allergy.severe = true;
+    for (const item of m[3].split(',').map((x) => x.trim()).filter(Boolean)) {
+      const goesTo = kind === 'requirement' ? (MEDICAL.test(item) ? 'allergy' : 'preference') : kind;
+      if (!out[goesTo].items.includes(item)) out[goesTo].items.push(item);
+    }
   }
   out.note = loose.join(' ').trim();
-  if (!out.allergy.severe && isSevere(out.note)) out.allergy.severe = true;
   return out;
 }
 
-// { allergy, requirement, preference, note } -> the text saved on the guest ('' when nothing is left).
+// { allergy, preference, note } -> the text saved on the guest ('' when nothing is left).
 export function writeNeeds(needs) {
   const lines = [];
-  if (needs.allergy.items.length) lines.push(`Allergy${needs.allergy.severe ? ' (severe)' : ''}: ${needs.allergy.items.join(', ')}`);
-  if (needs.requirement.items.length) lines.push(`Requirement: ${needs.requirement.items.join(', ')}`);
+  if (needs.allergy.items.length) lines.push(`Allergy: ${needs.allergy.items.join(', ')}`);
   if (needs.preference.items.length) lines.push(`Preference: ${needs.preference.items.join(', ')}`);
   if (String(needs.note ?? '').trim()) lines.push(`Note: ${String(needs.note).trim()}`);
   return lines.join('\n').slice(0, 300);
 }
 
-// Only preferences (no allergy, no requirement): shown quieter on the allergy page.
-export const isPreferenceOnly = (text) => { const n = readNeeds(text); return !n.allergy.items.length && !n.requirement.items.length && !n.note && n.preference.items.length > 0; };
+// The guest's level: 'allergy', 'preference', or null (nothing written). An allergy anywhere makes the guest red.
+export function needLevel(text) {
+  if (!String(text ?? '').trim()) return null;
+  const n = readNeeds(text);
+  if (n.allergy.items.length || ALLERGY_WORDS.test(n.note)) return 'allergy';
+  return 'preference';
+}
+export const isAllergy = (text) => needLevel(text) === 'allergy';
+export const isPreferenceOnly = (text) => needLevel(text) === 'preference';
+
+// The heading an item is counted under in the summary: its tag when it has one ("Peanuts" and "Nuts" together, "Coeliac" under Gluten,
+// "Lactose" under Dairy), else the item itself.
+const groupOf = (item) => dietTags(item)[0] ?? (item.charAt(0).toUpperCase() + item.slice(1));
+
+// One guest's needs as separate items: [{ key, label, level }]. Items written with buttons keep their own level; a free-text note is cut into
+// the tags it names, at the note's own level; a note naming nothing known is one item "Other".
+export function needItems(text) {
+  const n = readNeeds(text);
+  const items = [
+    ...n.allergy.items.map((label) => ({ key: groupOf(label), label, level: 'allergy' })),
+    ...n.preference.items.map((label) => ({ key: groupOf(label), label, level: 'preference' })),
+  ];
+  if (n.note) {
+    const level = ALLERGY_WORDS.test(n.note) ? 'allergy' : 'preference';
+    const tags = dietTags(n.note).filter((t) => !items.some((i) => i.key === t && i.level === level));
+    if (tags.length) items.push(...tags.map((t) => ({ key: t, label: t, level })));
+    else if (!items.length) items.push({ key: 'Other', label: n.note, level });
+  }
+  return items;
+}
+
+// The guests with a need: allergies first, then preferences; by name inside each.
+// guests: the trip's guests; nameOf: (guest) => shown name.
+export function dietaryList(guests, nameOf) {
+  return guests.filter((g) => !g.leftAt && String(g.dietary ?? '').trim())
+    .map((g) => ({ guest: g, text: g.dietary.trim(), level: needLevel(g.dietary), items: needItems(g.dietary) }))
+    .sort((a, b) => Number(b.level === 'allergy') - Number(a.level === 'allergy') || nameOf(a.guest).localeCompare(nameOf(b.guest)));
+}
+
+// The summary: for each level, each item with the guests who have it, the most common first.
+// rows: from dietaryList. -> { allergy: [{ key, rows }], preference: [{ key, rows }] }
+export function dietSummary(rows) {
+  const out = { allergy: new Map(), preference: new Map() };
+  for (const r of rows) {
+    for (const item of r.items) {
+      const map = out[item.level];
+      if (!map.has(item.key)) map.set(item.key, []);
+      if (!map.get(item.key).includes(r)) map.get(item.key).push(r);
+    }
+  }
+  const sorted = (map) => [...map.entries()].map(([key, list]) => ({ key, rows: list })).sort((a, b) => b.rows.length - a.rows.length || a.key.localeCompare(b.key));
+  return { allergy: sorted(out.allergy), preference: sorted(out.preference) };
+}
 
 // ---------- Importing needs from Excel (copied cells, pasted) ----------
 // Each line: the guest's name and their need. With tabs (cells copied from Excel or Google Sheets): the first cell(s) holding a guest's names, the

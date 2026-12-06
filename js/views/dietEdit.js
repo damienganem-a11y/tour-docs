@@ -1,5 +1,6 @@
 // Writing allergies and diets with buttons, and importing them from Excel (v0.158.0, owner's test of 30 Nov 2026: "something more intuitive:
 // add one to the guest, pick if it is a requirement or a preference, pick the items"; "an Excel file with the names and the allergies, in one click").
+// Two levels only since 6 Dec 2026 (owner): Allergy (medical, must be respected) or Preference. No "severe" tick, no "requirement".
 // The text stays one field per guest (dietary.js readNeeds / writeNeeds). Saved with applyChange ('set-dietary'): owner only, never in the journal.
 
 import { h } from '../dom.js';
@@ -29,7 +30,7 @@ export function openNeedsEditor(ctx, tripId, guestId = null) {
   }
   const guest = trip.guests.find((g) => g.id === guestId);
   const needs = readNeeds(guest.dietary);
-  let kind = needs.allergy.items.length || !(needs.requirement.items.length || needs.preference.items.length) ? 'allergy' : needs.requirement.items.length ? 'requirement' : 'preference';
+  let kind = needs.allergy.items.length || !needs.preference.items.length ? 'allergy' : 'preference';
   const area = h('div', {});
   const note = h('textarea', { class: 'text-input', rows: '2', maxlength: '200', placeholder: 'Anything else (optional)', 'aria-label': 'Note' }, needs.note);
   const summary = h('p', { class: 'need-summary' });
@@ -47,7 +48,7 @@ export function openNeedsEditor(ctx, tripId, guestId = null) {
       h('div', { class: 'need-chips' }, items.map((item) => h('button', { class: `need-chip${needs[kind].items.includes(item) ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(needs[kind].items.includes(item)),
         onclick: () => { const list = needs[kind].items; const i = list.indexOf(item); if (i >= 0) list.splice(i, 1); else list.push(item); draw(); } }, item))),
       h('div', { class: 'row-two' }, other, h('button', { class: 'btn btn--plain', type: 'button', onclick: addOther }, 'Add')),
-      kind === 'allergy' ? h('label', { class: 'tick-row' }, h('input', { type: 'checkbox', checked: needs.allergy.severe, onchange: (e) => { needs.allergy.severe = e.target.checked; say(); } }), h('span', {}, h('b', {}, 'Severe'), ' (anaphylaxis, EpiPen): shown first, in red')) : null);
+      h('p', { class: 'muted' }, kind === 'allergy' ? 'Allergy: medical, must be respected (intolerances too). Shown in red.' : 'Preference: what the guest would rather have.'));
     say();
   }
   draw();

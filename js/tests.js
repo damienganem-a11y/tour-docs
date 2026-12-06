@@ -27,13 +27,13 @@ import { nextTour, programToday, toursOfToday, mainTour } from './views/today.js
 import { currentSlot } from './views/destination.js';
 import { HELP } from './views/help.js';
 import { centreSquare } from './faces.js';
-import { readNeeds, writeNeeds, isPreferenceOnly, parseNeedsPaste } from './dietary.js';
+import { readNeeds, writeNeeds, isPreferenceOnly, parseNeedsPaste, needLevel, needItems, dietSummary } from './dietary.js';
 import { roomMessages } from './rooming.js';
 import { searchTrip, matches } from './search.js';
 import { changesSince } from './sinceLast.js';
 import { roomingRows, parseRooming, byRoom } from './rooming.js';
 import { serviceLine, guestView, servicesForGuest, serviceMessages, servicesToAnswer, serviceSettings } from './services.js';
-import { dietTags, isSevere, dietaryList } from './dietary.js';
+import { dietTags, isAllergy, dietaryList } from './dietary.js';
 import { practiceHint } from './views/practice.js';
 import { plainError } from './ui.js';
 import { setTextSize, getTextSize } from './theme.js';
@@ -2937,9 +2937,10 @@ function readZip(bytes) {
   check('A colleague (Team) may add a face', validateChanges(ctxF.state, { id: 'u2', role: 'team', name: 'Kim' }, [{ type: 'set-photo', guestId: g0.id, photo: tiny }]).ok);
   check('The usual needs are read as tags; "shellfish" alone is not also "fish"',
     dietTags('Severe peanut allergy, EpiPen').join() === 'Nuts' && dietTags('Shellfish allergy').join() === 'Shellfish' && dietTags('No fish, gluten free').join() === 'Fish,Gluten' && dietTags('Vegan').join() === 'Vegan' && dietTags('').length === 0);
-  check('A need written as dangerous is severe', isSevere('anaphylaxis to nuts') && isSevere('carries an EpiPen') && !isSevere('prefers vegetarian'));
+  check('Two levels only: an allergy (or an intolerance, or anything medical) is an allergy; the rest is a preference',
+    isAllergy('anaphylaxis to nuts') && isAllergy('carries an EpiPen') && isAllergy('lactose intolerant') && !isAllergy('prefers vegetarian') && needLevel('') === null);
   const listed = dietaryList([{ id: 'a', first: 'Zoe', dietary: 'vegan' }, { id: 'b', first: 'Al', dietary: 'Severe nut allergy' }, { id: 'c', first: 'Bo', dietary: '' }, { id: 'd', first: 'Cy', dietary: 'likes tea', leftAt: 'x' }], (g) => g.first);
-  check('The allergy list: only guests with a need, the severe ones first, a count per tag', listed.rows.map((r) => r.guest.id).join() === 'b,a' && JSON.stringify(listed.counts) === '[["Nuts",1],["Vegan",1]]' && listed.other === 0);
+  check('The allergy list: only guests with a need, allergies first', listed.map((r) => r.guest.id).join() === 'b,a' && listed[0].level === 'allergy' && listed[1].level === 'preference');
 }
 
 // --- Search everything, and "since you last looked" (v0.153.0) ---
@@ -3017,9 +3018,16 @@ function readZip(bytes) {
 // --- After the owner's test battery of 30 Nov 2026 (v0.158.0) ---
 {
   const n = readNeeds('Allergy (severe): Nuts, Shellfish\nPreference: Vegetarian\nno raw onion');
-  check('A need written with buttons is read back: kinds, items, severe, the rest as a note', n.allergy.items.join() === 'Nuts,Shellfish' && n.allergy.severe && n.preference.items.join() === 'Vegetarian' && n.note === 'no raw onion');
-  check('…and written again the same way, one line per kind', writeNeeds(n) === 'Allergy (severe): Nuts, Shellfish\nPreference: Vegetarian\nNote: no raw onion' && writeNeeds(readNeeds('')) === '');
-  check('Only preferences is shown quieter; an allergy is not', isPreferenceOnly('Preference: Vegetarian') && !isPreferenceOnly('Allergy: Nuts\nPreference: Vegetarian'));
+  check('A need written with buttons is read back: kinds, items, the rest as a note (an old "severe" is just an allergy)', n.allergy.items.join() === 'Nuts,Shellfish' && n.preference.items.join() === 'Vegetarian' && n.note === 'no raw onion');
+  check('…and written again in two levels, one line each', writeNeeds(n) === 'Allergy: Nuts, Shellfish\nPreference: Vegetarian\nNote: no raw onion' && writeNeeds(readNeeds('')) === '');
+  const old = readNeeds('Requirement: Coeliac (no gluten), Halal');
+  check('An old "Requirement" line: the medical item becomes an allergy, the rest a preference', old.allergy.items.join() === 'Coeliac (no gluten)' && old.preference.items.join() === 'Halal');
+  check('Only preferences is a preference; any allergy makes it an allergy', isPreferenceOnly('Preference: Vegetarian') && !isPreferenceOnly('Allergy: Nuts\nPreference: Vegetarian'));
+  const rowsS = dietaryList([{ id: 'a', first: 'A', dietary: 'Allergy: Peanuts' }, { id: 'b', first: 'B', dietary: 'Allergy: Nuts\nPreference: Vegetarian' }, { id: 'c', first: 'C', dietary: 'vegetarian' }], (g) => g.first);
+  const sum = dietSummary(rowsS);
+  check('The summary counts each need per level ("Peanuts" with "Nuts"), the most common first',
+    JSON.stringify(sum.allergy.map((x) => [x.key, x.rows.length])) === '[["Nuts",2]]' && JSON.stringify(sum.preference.map((x) => [x.key, x.rows.length])) === '[["Vegetarian",2]]');
+  check('A free-text need with nothing known in it is one item "Other"', needItems('no raw onion')[0].key === 'Other' && needItems('no raw onion')[0].level === 'preference');
   const gs = [{ id: '1', first: 'Anna', last: 'Alder' }, { id: '2', first: 'Ben', last: 'Alder' }, { id: '3', first: 'Carla', last: 'Brightwell' }];
   const pasted = parseNeedsPaste('Anna Alder\tNut allergy (severe)\nBrightwell\tCarla\tVegetarian\nBen Alder gluten free\nNobody\tx', gs);
   check('Needs pasted from Excel: a name cell and a need cell, a first and last name in two cells, a plain line; an unknown name is set aside',
