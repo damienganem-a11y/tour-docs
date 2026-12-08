@@ -16,7 +16,7 @@ import { localToInstant, formatTime, formatMoment, formatWeekdayDate, tripDates,
 import { groupBatches, journalItems, lastUndoable, summarize, wasForced, forcedPlacements, waitlistOrder, USE_UNDO_SCOPE, DESTINATION_UNDO_SCOPE, GUEST_UNDO_SCOPE, BRANDING_UNDO_SCOPE, GROUPS_UNDO_SCOPE } from './journal.js';
 import { findRollCall, vehicleLabel, rollCallState } from './rollcall.js';
 import { pressable } from './dom.js';
-import { hashPasscode, makePasscodeConfig, checkPasscode, isUnlocked, rememberUnlock } from './gate.js';
+import { hashPasscode, makePasscodeConfig, checkPasscode, isUnlocked, rememberUnlock, forgetUnlock } from './gate.js';
 import { biometricRegistered, biometricLockOn, disableBiometric, tryBiometricUnlock } from './biometrics.js';
 import { PASSCODE_CONFIG } from './passcode-config.js';
 import { passcodeView } from './views/passcode.js';
@@ -3032,6 +3032,10 @@ function readZip(bytes) {
   const pasted = parseNeedsPaste('Anna Alder\tNut allergy (severe)\nBrightwell\tCarla\tVegetarian\nBen Alder gluten free\nNobody\tx', gs);
   check('Needs pasted from Excel: a name cell and a need cell, a first and last name in two cells, a plain line; an unknown name is set aside',
     JSON.stringify(pasted.found) === '[{"guestId":"1","text":"Nut allergy (severe)"},{"guestId":"3","text":"Vegetarian"},{"guestId":"2","text":"gluten free"}]' && pasted.notUnderstood.length === 1);
+  { const saved = localStorage.getItem('tourdocs.unlockedUntil'); rememberUnlock(); const on = isUnlocked(); forgetUnlock(); check('Signing out forgets that the PIN was typed on this phone', on && !isUnlocked()); if (saved) localStorage.setItem('tourdocs.unlockedUntil', saved); }
+  const lone = parseNeedsPaste('Jane Brightwell\tNuts\nBrightwell\tSesame\nMrs Brightwell\tSoy\nBrightwell nuts', gs);
+  check('Excel import: the last name alone is enough only with nothing else in the name cell; another first name or a plain line is never guessed',
+    lone.found.map((f) => f.text).join() === 'Sesame,Soy' && lone.notUnderstood.length === 2);
   const ctxR = makeCtx(); const d = ctxR.state.destinations[0]; const [a, b] = ctxR.state.guests;
   await applyChange(ctxR, trip.id, { type: 'set-rooms', destinationId: d.id, rooms: { [a.id]: '412' } });
   const kim = { id: 'u2', role: 'team', name: 'Kim' };

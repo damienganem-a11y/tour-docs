@@ -48,6 +48,11 @@ export function isUnlocked(now = Date.now()) {
   }
 }
 
+// Signing out: the phone is not trusted any more (v0.161.0).
+export function forgetUnlock() {
+  try { localStorage.removeItem(KEY); } catch { /* storage blocked: nothing remembered anyway */ }
+}
+
 export function rememberUnlock(now = Date.now()) {
   try {
     localStorage.setItem(KEY, String(now + REMEMBER_DAYS * 24 * 60 * 60 * 1000));

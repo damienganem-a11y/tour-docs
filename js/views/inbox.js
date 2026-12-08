@@ -44,7 +44,7 @@ function inboxSheet(ctx, trip) {
 }
 
 // The owner chose to keep changes made offline, or the other version. Said plainly, with what is lost either way.
-function conflictSheet(ctx, trip) {
+export function conflictSheet(ctx, trip) {
   const mine = ctx.unsentCount(trip.id);
   const choose = async (choice) => {
     closeSheet();

@@ -83,7 +83,7 @@ export function rollCallView(ctx, tripId, activityId) {
   // Makes one change (or several together); if it works the screen is redrawn (keeping its place), if not a message says why.
   async function change(changes) {
     const result = await applyChange(ctx, trip.id, changes);
-    if (result.ok) ctx.refresh(); else showToast(result.error, true);
+    if (result.ok) ctx.refresh(); else { showToast(result.error, true); ctx.refresh(); } // the redraw takes back the green tick shown at the tap (v0.161.0)
     return result;
   }
   const rollCallChange = (type, extra = {}) => ({ type, activityId: activity.id, ...extra });

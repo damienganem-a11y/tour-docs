@@ -134,6 +134,7 @@ export function dietSummary(rows) {
 // Each line: the guest's name and their need. With tabs (cells copied from Excel or Google Sheets): the first cell(s) holding a guest's names, the
 // rest is the need. Without tabs: the guest's last name (and first name when two share it) is found in the line; what is left is the need.
 // Returns { found: [{ guestId, text }], notUnderstood: [line] }.
+const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'sir', 'lady']);
 export function parseNeedsPaste(text, guests) {
   const active = guests.filter((g) => !g.leftAt);
   const words = (s) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -145,7 +146,11 @@ export function parseNeedsPaste(text, guests) {
     const said = new Set(words(cells.length > 1 ? cells.slice(0, 2).join(' ') : line));
     const byLast = active.filter((g) => words(g.last).every((w) => said.has(w)));
     const exact = byLast.filter((g) => words(g.first).every((w) => said.has(w)));
-    const match = exact.length === 1 ? exact[0] : byLast.length === 1 ? byLast[0] : null;
+    // The last name alone is enough only when NOTHING else is written in the name cell(s) ("Brightwell", "Mrs Brightwell"): a different first
+    // name ("Jane Smith" when the trip only has John Smith) or a plain line is never guessed (v0.161.0; an allergy on the wrong guest is dangerous).
+    const nameCells = cells.length > 2 ? cells.slice(0, 2) : cells.slice(0, 1);
+    const onlyLast = (g) => cells.length > 1 && nameCells.every((c) => words(c).every((w) => words(g.last).includes(w) || TITLES.has(w)));
+    const match = exact.length === 1 ? exact[0] : byLast.length === 1 && onlyLast(byLast[0]) ? byLast[0] : null;
     if (!match) { notUnderstood.push(line); continue; }
     let need;
     if (cells.length > 1) {

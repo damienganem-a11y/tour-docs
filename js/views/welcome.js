@@ -32,6 +32,7 @@ import { h } from '../dom.js';
 import { plainError } from '../ui.js';
 import { pageHead } from './chrome.js';
 import { newId } from '../ids.js';
+import { rememberUnlock } from '../gate.js';
 import { looksLikeAuthCallback, teamLinkFromAddress, signInWithTeamLink, sendMagicLink, completeSignIn, saveNameToAccount, existingSession, verifyEmailCode, cleanEmailCode } from '../auth.js';
 
 const PENDING_NAME_KEY = 'tourdocs.pendingName'; // best-effort fallback only; the link itself is the real carrier
@@ -82,6 +83,7 @@ async function finishCallback(ctx) {
   if (teamLink) nameFromLink = teamLink.name;
   try {
     const { id, email } = teamLink ? await signInWithTeamLink(teamLink) : await completeSignIn();
+    if (teamLink) rememberUnlock(); // the server accepted the owner's QR code: this phone is trusted, like after the PIN
     pendingId = id;
     pendingEmail = email;
     pendingName = nameFromLink;

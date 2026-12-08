@@ -45,7 +45,7 @@ import { notificationsFor, notifySettings } from './notifyRules.js';
 import { plannedAutoMessages } from './scheduledMessages.js';
 import { urlBase64ToUint8Array, subscriptionFields, pushCapability } from './pushUtil.js';
 import { PASSCODE_CONFIG } from './passcode-config.js';
-import { gateAvailable, checkPasscode, isUnlocked, rememberUnlock } from './gate.js';
+import { gateAvailable, checkPasscode, isUnlocked, rememberUnlock, forgetUnlock } from './gate.js';
 import * as biometrics from './biometrics.js';
 import { enablePullToRefresh } from './pullRefresh.js';
 import { sameDocument } from './export.js';
@@ -213,6 +213,8 @@ async function sendGuestSheets(trip, { force = false } = {}) {
     const rows = await slimRows(trip, guestSheetRows(trip, ''), force);
     const before = guestSheetInfo.sent.get(trip.id) ?? new Map();
     const signature = (row) => JSON.stringify(row);
+    // Taken BEFORE updatedAt is written on the changed sheets below: otherwise the next round never matches and every sheet is sent again (v0.161.0).
+    const sigOf = new Map(rows.map((r) => [r.token, signature(r)]));
     // Only the sheets that changed since this session last sent them (all of them after a forced send or on the first send).
     const beat = Date.now() - (guestSheetInfo.heartbeatAt.get(trip.id) ?? 0) > HEARTBEAT_MS; // time to refresh the "last updated" moment of all sheets
     const changed = rows.filter((row) => force || beat || before.get(row.token) !== signature(row));
@@ -221,8 +223,8 @@ async function sendGuestSheets(trip, { force = false } = {}) {
     // what arrived is remembered group by group: after a failure in the middle, only the rest is sent again
     const arrived = new Map(before);
     guestSheetInfo.sent.set(trip.id, arrived);
-    await pushGuestSheets(trip.id, changed, rows.map((r) => r.token), (group) => { for (const row of group) arrived.set(row.token, signature(row)); });
-    guestSheetInfo.sent.set(trip.id, new Map(rows.map((r) => [r.token, signature(r)])));
+    await pushGuestSheets(trip.id, changed, rows.map((r) => r.token), (group) => { for (const row of group) arrived.set(row.token, sigOf.get(row.token)); });
+    guestSheetInfo.sent.set(trip.id, sigOf);
     if (beat || force) guestSheetInfo.heartbeatAt.set(trip.id, Date.now());
     guestSheetInfo.lastOkAt = now;
     guestSheetInfo.error = null;
@@ -607,6 +609,8 @@ const ctx = {
     await dbPut('settings', inboxSeen, 'inboxSeen');
   },
   holdReason: (row) => holdReason(row),
+  // Erases allergies, faces and "with dietary" documents of archived trips now (v0.161.0: called right after Archive, not up to a minute later).
+  eraseArchivedNow: () => enforceDietaryExpiry(),
   canApprove: (row) => canApprove(row),
   // A colleague takes back a request that is still waiting: either not sent yet (still in the outbox) or waiting for the owner.
   async takeBackRequest(id) {
@@ -673,6 +677,8 @@ const ctx = {
   // Supabase call is best-effort and not awaited, so this never blocks on the network.
   async signOut() {
     await dbDelete('settings', 'owner');
+    forgetUnlock(); // the next person on this phone types the PIN again (v0.161.0)
+    biometrics.disableBiometric();
     authSignOut();
     location.hash = '#/';
     location.reload(); // also clears welcome.js's own leftover state from any earlier attempt
@@ -738,7 +744,8 @@ const ctx = {
     let sent = false;
     if (ctx.liveFor(trip.id)) {
       let result = null;
-      try { result = await applyTripUpdate(trip, base, entries); }
+      // At most 15 seconds (v0.161.0): on a connection that hangs, the owner saves here and sends later; a colleague is told there is no connection.
+      try { result = await Promise.race([applyTripUpdate(trip, base, entries), new Promise((_, no) => setTimeout(() => no(new Error('timeout: no answer from the server')), 15000))]); }
       catch (error) {
         if (ctx.roleFor(trip.id) !== 'owner') {
           // Said as it is: no right any more, or no connection (an owner just saves here and sends it later).
@@ -953,9 +960,11 @@ async function start() {
   // The access code is only asked for when one is set AND this page can check it (see gate.js).
   // With Face ID/Touch ID turned on (biometrics.js), the app locks itself on every reopen instead of
   // just remembering the code for 30 days — the biometric prompt makes that no burden.
-  // A QR code made by the owner (a one-time sign-in token in the address) opens the app without the access code: the token is the proof.
-  if (teamLinkFromAddress(location.search)) rememberUnlock(); // this phone is trusted from now on, like after the code
-  state.locked = Boolean(PASSCODE_CONFIG) && gateAvailable() && !teamLinkFromAddress(location.search) && (biometrics.biometricLockOn() || !isUnlocked());
+  // A QR code made by the owner (a one-time sign-in token in the address) opens the sign-in screen without the PIN, but only on a phone where
+  // nobody is signed in yet: the token is only proof once the server accepts it, and then welcome.js remembers the phone (rememberUnlock).
+  // Before v0.161.0 the address alone unlocked any phone, a signed-in one included (found by a second review, 8 Dec 2026).
+  const qrSignIn = Boolean(teamLinkFromAddress(location.search)) && !state.owner;
+  state.locked = Boolean(PASSCODE_CONFIG) && gateAvailable() && !qrSignIn && (biometrics.biometricLockOn() || !isUnlocked());
   registerOffline(); // starts straight away, offline setup does not touch the screen
 
   window.addEventListener('hashchange', () => render());
@@ -1326,8 +1335,13 @@ async function enforceDietaryExpiry() {
   erasing = true;
   try {
     for (const trip of [...state.trips.values()]) {
-      if (ctx.roleFor(trip.id) !== 'owner') continue; // the owner's devices erase, and it reaches this one through the sync
       if (!trip.archivedAt) continue;
+      if (ctx.roleFor(trip.id) !== 'owner') {
+        // A colleague's phone: the allergies come through the sync from the owner, but a "with dietary" document a colleague made stays on
+        // their phone only, so it is removed here (v0.161.0).
+        for (const record of state.exports.get(trip.id) ?? []) if (/, with dietary( flags)?$/.test(record.title)) await removeExport(record);
+        continue;
+      }
       if (dietaryErasureDue(trip)) await applyChange(ctx, trip.id, { type: 'erase-dietary' });
       for (const record of ctx.exportsFor(trip.id)) {
         if (/, with dietary( flags)?$/.test(record.title)) await ctx.deleteExport(trip.id, record.id);

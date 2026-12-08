@@ -1,6 +1,7 @@
 // The first screen of a trip (owner's plan, 17 Oct 2026, after the audit): what needs attention, what comes next, and the three things most
 // often looked for. Everything here is only READ from the trip, nothing is changed from this screen.
 
+import { conflictSheet } from './inbox.js';
 import { h } from '../dom.js';
 import { tripDates, formatTime, formatWeekdayDate, localDateNow } from '../time.js';
 import { programOf } from '../program.js';
@@ -59,7 +60,13 @@ export function todayPage(ctx, trip, sections = []) {
   const w = tripWarnings(trip);
   const warningCount = w.overbooked.length + w.blank.length + w.unknown.length + w.explorer.length + w.waitlistRoom.length;
   const attention = [
-    ...todo.slice(0, 4).map((item) => row(item.kind === 'conflict' ? `${base}/settings/check` : item.href, item.title, item.detail)),
+    // A conflict opens the same "which version to keep" choice as the inbox (v0.161.0; it used to open Settings › Check).
+    ...todo.slice(0, 4).map((item) => {
+      if (item.kind !== 'conflict') return row(item.href, item.title, item.detail);
+      const r = row('#', item.title, item.detail);
+      r.addEventListener('click', (e) => { e.preventDefault(); conflictSheet(ctx, trip); });
+      return r;
+    }),
     // Special requests waiting for this person (v0.155.0): a new one for the Advance of its stop (or the owner), another time proposed for whoever asked.
     ...servicesToAnswer(trip, ctx.userFor?.(trip.id) ?? { role }).slice(0, 4).map((x) => row(`${base}/use/services/${x.id}`, `${x.status === 'proposed' ? 'Another time proposed' : 'New request'}: ${x.title || kindLabel(x.kind)} · ${x.guestIds.map((id) => trip.guests.find((g) => g.id === id)).filter(Boolean).map((g) => `${g.first} ${g.last.slice(0, 1)}.`).join(', ')}`, [serviceLine(x).split(' · ').slice(1).join(' · '), trip.destinations.find((d) => d.id === x.destinationId)?.name].filter(Boolean).join(' · '))),
     warningCount > 0 && role !== 'viewer' ? row(`${base}/settings/warnings`, 'Warnings', `${warningCount} thing${warningCount === 1 ? '' : 's'} to look at`, warningCount) : null,
