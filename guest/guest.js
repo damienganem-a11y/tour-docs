@@ -200,8 +200,11 @@ function partView(part, sheet) {
     if (when.length) lines.push(h('div', { class: 'line' }, when.join(' · ')));
     const tour = part.tour >= 0 ? sheet.tours?.[part.tour] : null;
     if (tour?.info?.duration) lines.push(h('div', { class: 'line' }, tour.info.duration));
+    if (part.note) lines.push(h('div', { class: 'line part-note' }, part.note)); // the leader's note on this place (v0.162.0)
     if (part.cancelled) lines.push(h('span', { class: 'tag warn' }, 'Cancelled: your leader will tell you what happens instead'));
-    else if (part.ticket && ticketShowing(part.ticket)) lines.push(ticketChip(part));
+    // The colour stays on the tour's line once it is given, even after the tour (v0.162.0, owner: "they keep the card forever, so they always know
+    // what group they were in"); only the big card on Today goes away.
+    else if (part.ticket) lines.push(ticketChip(part));
     if (tour) { cls += ' part--tap'; lines.push(h('div', { class: 'more' }, 'Details ›')); }
     if (part.alt?.length) {
       const other = h('button', { class: 'other-btn', type: 'button' }, `Other options (${part.alt.length})`);
@@ -333,8 +336,8 @@ function profileModal(sheet) {
 // line during that same time. Nothing shows before the team validates the colours (the sheet carries no colour until then).
 // Tapped, it fills the screen to be shown at reception, with today's date and a clock that moves: a screenshot of another day or another guest is seen at once.
 const TICKET_BEFORE_MS = 30 * 60000; // owner, 2 Nov 2026: the colours are shared half an hour before departure (and only once the team validated them)
-const TICKET_AFTER_MS = 3600000;
-// Is a colour card to be shown now? From 30 minutes before the start to 1 hour after; a tour with no time: on its day.
+const TICKET_AFTER_MS = 30 * 60000; // v0.162.0 (owner, 9 Dec 2026): off the Today screen 30 minutes after departure (it was 1 hour); the colour stays on the tour's line
+// Is a colour card to be shown on Today now? From 30 minutes before the start to 30 minutes after; a tour with no time: on its day.
 function ticketShowing(t, now = Date.now()) {
   const at = t.at ? Date.parse(t.at) : null;
   return at ? now >= at - TICKET_BEFORE_MS && now <= at + TICKET_AFTER_MS : t.date === localToday();
@@ -363,6 +366,7 @@ function ticketCard(part) {
     h('b', { class: 'ticket-color' }, (t.colorName || t.group).toUpperCase(), t.colorName ? h('span', {}, ' GROUP') : null),
     h('span', { class: 'ticket-count' }, guestsWord(t.count)),
     h('span', { class: 'ticket-names' }, familyLine(t)),
+    part.note ? h('span', { class: 'ticket-names' }, part.note) : null,
     h('span', { class: 'ticket-tap' }, 'Tap to show at reception ›'));
 }
 // The small line under a tour in the programme: the colour square and the tickets, always there once the colours are given.
@@ -397,6 +401,7 @@ function openBoarding(part) {
     h('span', { class: 'board-when' }, [t.date ? dayDate(t.date) : null, part.time ? `departs ${part.time}` : null, part.meeting ? `meet: ${part.meeting}` : null].filter(Boolean).join(' · ')),
     h('b', { class: 'board-color' }, (t.colorName || t.group).toUpperCase(), t.colorName ? h('small', {}, 'GROUP') : null),
     t.easy ? h('span', { class: 'board-easy' }, 'Easy Walker group') : null,
+    part.note ? h('span', { class: 'board-easy' }, part.note) : null, // the leader's note on this place (v0.162.0)
     h('span', { class: 'board-count' }, guestsWord(t.count)),
     h('span', { class: 'board-names' }, familyLine(t)),
     t.count > 1 ? h('span', { class: 'board-note' }, 'One phone is enough for the whole family.') : null,

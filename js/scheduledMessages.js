@@ -30,6 +30,7 @@ export const AUTO_KINDS = [
   { key: 'eveningBefore', label: 'Guests: the evening before each tour (19:00)', audience: 'guests' },
   { key: 'hourBefore', label: 'Guests: one hour before a tour that starts after 07:30', audience: 'guests' },
   { key: 'ticketBefore', label: 'Guests: 30 minutes before a tour with colour groups, their colour and tickets (lock screen)', audience: 'guests' },
+  { key: 'programBefore', label: 'Guests: 15 minutes before each event or talk of the daily programme (trivia, briefing, live music...)', audience: 'guests' },
   { key: 'dinnerAlert', label: 'You: at 15:00, guests with no dinner booked tonight', audience: 'owner' },
   { key: 'rollCallAlert', label: 'You: a roll call still open 15 minutes after a tour left', audience: 'owner' },
   { key: 'jobAlerts', label: 'Team jobs: the person in charge, for colours to validate (3 h before) and guides to reconfirm (17:00 the day before)', audience: 'owner' },
@@ -138,6 +139,20 @@ export function plannedAutoMessages(trip, now = new Date(), settings = autoNotif
     if (settings.rollCallAlert && guestIds.length > 0 && activity.startsAt && !findRollCall(trip, activity.id)?.endedAt) {
       add({ auto_key: `roll|${activity.id}`, send_at: new Date(Date.parse(activity.startsAt) + 15 * 60000).toISOString(), audience: 'owner', guest_ids: null, category: 'reminders', priority: 'info',
         title: clip(`Roll call not finished: ${activity.name}`, 80), body: 'The tour left 15 minutes ago and its roll call is still open.' });
+    }
+  }
+  // The daily programme (v0.162.0, owner's request of 9 Dec 2026: "automatic reminders for onboard activities, put it in now"): every event or talk with
+  // a time reminds all the guests 15 minutes before, instead of a long message in a group chat the night before. Meals, transfers, flights and notes do not.
+  if (settings.programBefore) {
+    const everyone = active(trip).map((g) => g.id);
+    for (const day of trip.program ?? []) {
+      for (const item of day.items ?? []) {
+        if (!item.startsAt || !['event', 'lecture'].includes(item.kind) || everyone.length === 0) continue;
+        const zone = trip.destinations.find((d) => d.id === day.destinationId)?.timeZone ?? 'UTC';
+        const clock = formatTime(item.startsAt, zone);
+        add({ auto_key: `prog|${item.id}`, send_at: new Date(Date.parse(item.startsAt) - 15 * 60000).toISOString(), audience: 'guests', guest_ids: everyone, category: 'reminders', priority: 'info',
+          title: clip(`In 15 minutes: ${item.title}`, 80), body: clip([`${clock}${item.place ? `, ${item.place}` : ''}.`, item.text].filter(Boolean).join(' '), 200) });
+      }
     }
   }
   if (settings.dinnerAlert) {

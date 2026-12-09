@@ -42,6 +42,7 @@ function details(info) {
     info.place ? ['Where', info.place] : null,
     info.group ? ['Your group', el('span', {}, info.colour ? el('span', { class: 'swatch', style: `background:${info.colour}` }) : null, `${info.group}${info.groupGuests !== null && info.groupGuests !== undefined ? ` · ${plural(info.groupGuests, 'guest')}` : ''}`)] : null,
     ['Guests', `${plural(info.guests ?? 0, 'guest')} on the whole tour`],
+    info.instructions ? ['Please note', info.instructions] : null, // the staff's instructions for this tour (v0.162.0)
   ].filter(Boolean);
   return el('div', { class: 'card' }, el('div', { class: 'tour' }, info.tour), rows.map(([k, v]) => el('div', { class: 'row' }, el('b', {}, k), el('span', {}, v))));
 }

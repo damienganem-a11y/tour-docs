@@ -650,6 +650,16 @@ const restoredExactly = (a, b) => JSON.stringify({ ...a, changeCount: 0 }) === J
   check('...but not any more once the guest is moved somewhere else', forcedPlacements(ctx.state, ctx.entries).size === 0);
   await applyChange(ctx, trip.id, { type: 'undo' });
   check('...and again when that later move is undone', forcedPlacements(ctx.state, ctx.entries).size === 1 && forcedPlacements(ctx.state, ctx.entries).get(key).approvedBy === 'Sam');
+  // v0.162.0: a forced place can carry a note the guest reads ("Joins the visit, no painting"), in their programme and on their colour card
+  const ctxN = makeCtx();
+  await applyChange(ctxN, trip.id, { ...moveOf(stranger.ref, 'S05', toActivity('S05-2')), force: true, approvedBy: 'Sam', guestNote: '  Joins the visit, no painting  ' });
+  const noted = ctxN.state.bookings[stranger.id][slot('S05').id];
+  const sheetN = buildGuestSheet(ctxN.state, ctxN.state.guests.find((g) => g.id === stranger.id), 'x');
+  const partN = sheetN.days.flatMap((d) => d.parts).find((x) => x.kind === 'activity' && x.note);
+  check('A forced place can carry a note for the guest: kept on the booking, in the journal, and in the guest\'s programme',
+    noted.note === 'Joins the visit, no painting' && ctxN.entries.at(-1).guestNote === 'Joins the visit, no painting' && partN?.note === 'Joins the visit, no painting');
+  await applyChange(ctxN, trip.id, moveOf(stranger.ref, 'S05', LEISURE));
+  check('...and the note goes when the guest is moved elsewhere', !ctxN.state.bookings[stranger.id][slot('S05').id].note);
   await applyChange(ctx, trip.id, { type: 'undo' });
   check('...and gone when the forced move itself is undone', forcedPlacements(ctx.state, ctx.entries).size === 0);
 
@@ -3243,6 +3253,14 @@ function readZip(bytes) {
   const alfama = eve.find((r) => r.title === 'Tomorrow: Alfama walking tour');
   check('The evening before a tour, its guests are told what, when and where (19:00 in the destination)', Boolean(alfama) && alfama.send_at === '2027-01-11T19:00:00.000Z' && /15:00/.test(alfama.body) && /Hotel lobby/.test(alfama.body) && alfama.audience === 'guests' && alfama.guest_ids.length > 0 && alfama.category === 'reminders');
   check('An hour before a tour that starts after 07:30, they are told again', rows.some((r) => r.title === 'In one hour: Alfama walking tour' && r.send_at === '2027-01-12T14:00:00.000Z'));
+  // v0.162.0: the events and talks of the daily programme remind all the guests 15 minutes before (meals and notes do not)
+  const progTrip = { ...t, program: [{ id: 'd1', destinationId: t.destinations[0].id, date: '2027-01-12', title: '', notes: [], items: [
+    { id: 'i1', startsAt: '2027-01-12T21:00:00.000Z', endsAt: null, kind: 'event', title: 'Trivia night', place: 'Lounge', text: '', lines: [] },
+    { id: 'i2', startsAt: '2027-01-12T20:00:00.000Z', endsAt: null, kind: 'meal', title: 'Dinner', place: '', text: '', lines: [] }] }] };
+  const prog = plannedAutoMessages(progTrip, before).filter((r) => r.auto_key.startsWith('prog|'));
+  check('Daily programme: an event reminds every guest 15 minutes before (a meal does not); it can be switched off',
+    prog.length === 1 && prog[0].title === 'In 15 minutes: Trivia night' && prog[0].send_at === '2027-01-12T20:45:00.000Z' && /Lounge/.test(prog[0].body) && prog[0].guest_ids.length === t.guests.filter((g) => !g.leftAt).length
+    && !plannedAutoMessages(progTrip, before, { ...autoNotifySettings(progTrip), programBefore: false }).some((r) => r.auto_key.startsWith('prog|')));
   const roll = rows.find((r) => r.auto_key.startsWith('roll|'));
   check('The leader is alerted 15 minutes after a tour leaves if its roll call is still open (to the leader, not to guests)', Boolean(roll) && roll.audience === 'owner' && roll.guest_ids === null && /Roll call not finished/.test(roll.title));
   check('Nothing is planned for the past or beyond 10 days', plannedAutoMessages(t, new Date('2030-01-01T00:00:00Z')).filter((r) => !r.auto_key.startsWith('album-')).length === 0 && rows.filter((r) => !r.auto_key.startsWith('album-')).every((r) => Date.parse(r.send_at) < before.getTime() + 10 * 86400000));
@@ -4187,7 +4205,15 @@ function readZip(bytes) {
       check('Reconfirm by link: the message ends with their link instead of "reply OK", and their page shows the tour, never a guest\'s name',
         withLink.endsWith('Tap to confirm (or tell us you can\'t make it): https://example.org/confirm/#abc') && !withLink.includes('reply OK')
         && shown.tour === tour.name && shown.guests > 0 && guestNames.every((n) => !JSON.stringify(shown).includes(n)) && Date.parse(shown.expiresAt) > Date.parse(`${sl.date}T00:00:00Z`));
-      const asked = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, asked: true });
+      // v0.162.0: instructions for this person on this tour, kept and written into every reconfirmation and their answer page
+  const ins = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, instructions: '  Red group, no painting.  ' });
+  const paulIns = contactsForTour(cx.state, tour.id).find((x) => x.contact.name === 'Paul Bus');
+  const tooLong = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, instructions: 'x'.repeat(301) });
+  check('Instructions for a guide or driver on a tour are kept and put in the reconfirmation message and on their answer page; too long is refused',
+    ins.ok && paulIns.assignment.instructions === 'Red group, no painting.' && reconfirmText(cx.state, paulIns, {}).includes('Please note: Red group, no painting.')
+    && confirmInfo(cx.state, paulIns, {}).instructions === 'Red group, no painting.' && !tooLong.ok);
+  await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, instructions: '' });
+  const asked = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, asked: true });
       const paulNow = contactsForTour(cx.state, tour.id).find((x) => x.contact.name === 'Paul Bus');
       check('Sending the message is noted on the tour (when, journaled), and he is still waiting to be reconfirmed', asked.ok && Boolean(paulNow.assignment.askedAt) && !paulNow.assignment.confirmedAt && /Reconfirmation message sent to Paul Bus/.test(summarize(groupBatches(cx.entries).at(-1))));
       const no = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, answer: 'no', note: 'My bus broke down', answeredAt: '2027-01-01T10:00:00.000Z' });

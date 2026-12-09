@@ -95,6 +95,8 @@ function partOf(trip, guest, slot, destination, tours, restaurants) {
       ...(trip.guestOptions !== false ? { alt: tours.map((t, i) => (t._slot === slot.id && t._id !== a.id ? i : -1)).filter((i) => i >= 0) } : {}),
       // The "boarding card" (v0.135.0): the guest's colour on this tour and the tickets their family takes. `at`: the exact start, to show the card from 2 hours before.
       ...(ticketPart(trip, guest, a, slot)),
+      // A note from the leader about this place (v0.162.0: a forced place, "Joins the visit, no painting"): in the programme and on the colour card.
+      ...(trip.bookings[guest.id]?.[slot.id]?.note ? { note: trip.bookings[guest.id][slot.id].note } : {}),
       // The boarding pass (v0.146.0): a short code the guest app draws as a QR code; the staff's roll call scans it (the whole family at once).
       ...(!a.cancelled && passCode(trip, guest, a.id) ? { pass: passCode(trip, guest, a.id) } : {}),
     };

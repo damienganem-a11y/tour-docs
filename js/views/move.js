@@ -111,6 +111,7 @@ export function showForcedInfo(ctx, trip, guest, slot, entry, back = null) {
         fact('Approved by', entry.approvedBy ?? 'Not written down'),
         fact('Added by', entry.who.name),
         entry.forceReason ? fact('Reason', entry.forceReason) : null,
+        entry.guestNote ? fact('The guest reads', entry.guestNote) : null,
         // Shown in the local time of the place, with the place named.
         fact('When', `${formatMoment(entry.at, entry.place.timeZone)} ${entry.place.name} time`),
         fact('Moved from', entry.from.kind === 'blank' ? 'Nothing chosen yet' : entry.from.label),
@@ -406,6 +407,9 @@ function confirmSheet(ctx, trip, { title, detail, warnings, confirmLabel, danger
       }))
     : null;
 
+  // A note the guest reads (v0.162.0, owner: "force one, no painting, and that should appear on the boarding pass"). Only when the owner forces it here.
+  const guestNote = force && !asking ? h('input', { class: 'text-input', type: 'text', maxlength: '80', placeholder: 'Note for the guest (optional), e.g. Joins the visit, no painting',
+    'aria-label': 'Note for the guest (optional)', autocomplete: 'off' }) : null;
   const confirmButton = h('button', {
     class: `btn${danger || force ? ' btn--danger' : ''}`, type: 'button',
     onclick: () => {
@@ -413,7 +417,7 @@ function confirmSheet(ctx, trip, { title, detail, warnings, confirmLabel, danger
       if (asking && !approval.value.trim()) { approval.classList.add('is-missing'); approval.placeholder = 'Required: write why this one must be forced'; approval.focus(); return; }
       saveChanges(
         ctx, trip,
-        force ? changes.map((change) => (asking ? { ...change, force: true, forceReason: approval.value.trim() } : { ...change, force: true, approvedBy: approval.value })) : changes,
+        force ? changes.map((change) => (asking ? { ...change, force: true, forceReason: approval.value.trim() } : { ...change, force: true, approvedBy: approval.value, guestNote: guestNote?.value ?? '' })) : changes,
         force ? (asking ? `${done} (asked: the owner decides)` : `${done} (forced)`) : done);
     },
   }, asking ? 'Ask to force' : confirmLabel);
@@ -428,7 +432,7 @@ function confirmSheet(ctx, trip, { title, detail, warnings, confirmLabel, danger
     body: asking
       ? [warnings.map(notice), secondaryButton, h('div', { class: 'form-label' }, 'Or ask the owner to force it'), approval, confirmButton, notice('The owner decides. They will see your reason, and can approve it, put the guest on the waiting list instead, or decline.')]
       // The owner sees the same two choices, the waiting list first (it was under the red button and out of sight on a small screen).
-      : secondaryButton ? [warnings.map(notice), secondaryButton, h('div', { class: 'form-label' }, 'Or force it'), approval, confirmButton] : [warnings.map(notice), approval, confirmButton],
+      : secondaryButton ? [warnings.map(notice), secondaryButton, h('div', { class: 'form-label' }, 'Or force it'), approval, guestNote, confirmButton] : [warnings.map(notice), approval, guestNote, confirmButton],
     cancelLabel, cancelDanger: !(danger || force),
   });
 }

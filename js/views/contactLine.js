@@ -58,12 +58,26 @@ function reconfirmSheet(ctx, trip, line) {
   const linkState = h('div', { class: 'muted', role: 'status' }, ctx.makeConfirmLink ? 'Adding their personal link…' : '');
   let typed = false;
   text.addEventListener('input', () => { typed = true; });
+  // Instructions for this person on this tour (v0.162.0): saved when the box is left, kept for the next time, and written into the message.
+  let link = null;
+  const notes = h('textarea', { class: 'text-input', rows: '2', maxlength: '300', 'aria-label': `Instructions for ${contact.name} on this tour`,
+    placeholder: 'Instructions for this tour (optional), e.g. "Red group, no painting. Lunch back on board."' }, assignment.instructions ?? '');
+  notes.addEventListener('input', () => {
+    if (typed) return; // their own changes to the message are never thrown away
+    const withNotes = { ...line, assignment: { ...assignment, instructions: notes.value } };
+    text.value = reconfirmText(trip, withNotes, { sender, company, link });
+  });
+  notes.addEventListener('change', async () => {
+    const result = await applyChange(ctx, trip.id, { type: 'confirm-contact', contactId: contact.id, activityId: assignment.activityId, instructions: notes.value });
+    if (result.ok) showToast('Instructions saved for this tour'); else showToast(result.error, true);
+  });
   const info = confirmInfo(trip, line, { sender, company });
   if (ctx.makeConfirmLink && info) {
     const { expiresAt, ...shown } = info;
-    ctx.makeConfirmLink(trip.id, { activityId: assignment.activityId, contactId: contact.id, expiresAt, info: shown }).then((link) => {
+    ctx.makeConfirmLink(trip.id, { activityId: assignment.activityId, contactId: contact.id, expiresAt, info: shown }).then((made) => {
+      if (made) link = made;
       if (!link) { linkState.textContent = 'No link this time (offline?): they can reply OK, and you tick "They confirmed".'; return; }
-      if (!typed) text.value = reconfirmText(trip, line, { sender, company, link });
+      if (!typed) text.value = reconfirmText(trip, { ...line, assignment: { ...assignment, instructions: notes.value } }, { sender, company, link });
       else text.value += `\nTap to confirm (or tell us you can't make it): ${link}`;
       linkState.textContent = '✓ Their personal link is in the message: when they tap "I confirm", the app updates by itself.';
     });
@@ -79,6 +93,9 @@ function reconfirmSheet(ctx, trip, line) {
   openSheet({
     eyebrow: 'Reconfirm', title: contact.name, subtitle: 'Everything is in the message. Change it if you like, then send it.',
     body: [
+      h('div', { class: 'form-label' }, `What ${contact.name.split(/\s+/)[0]} must know`),
+      notes,
+      h('div', { class: 'form-label' }, 'The message'),
       text,
       linkState,
       links?.whatsapp && contact.whatsapp !== false ? h('button', { class: 'btn btn--wa', type: 'button', onclick: () => open('whatsapp') }, 'Send by WhatsApp') : null,

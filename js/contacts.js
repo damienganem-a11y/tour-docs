@@ -2,7 +2,7 @@
 // colour group) each one works on. The team sees them on each tour with one tap to call, text or WhatsApp them, and the person in charge ticks
 // "reconfirmed". Never shown to guests (the guest's sheet does not carry them).
 //
-// trip.contacts = [{ id, name, job, phone, whatsapp, languages, company, notes, assignments: [{ activityId, groupId | null, confirmedAt?, confirmedBy?, askedAt?, askedBy?, answeredAt?, confirmedVia?, declinedAt?, declineNote?, answerNote? }] }]
+// trip.contacts = [{ id, name, job, phone, whatsapp, languages, company, notes, assignments: [{ activityId, groupId | null, instructions?, confirmedAt?, confirmedBy?, askedAt?, askedBy?, answeredAt?, confirmedVia?, declinedAt?, declineNote?, answerNote? }] }]
 // The agency fills in an Excel file the app makes for them (xlsx.js buildContactsTemplateXlsx: one line per tour and colour group, the contact columns empty);
 // the app reads it back here. Pure: no screen, no network.
 
@@ -144,6 +144,7 @@ export function confirmInfo(trip, { contact, assignment, group }, { sender = nul
     meeting: activity.meeting || null, place: destination?.name ?? null,
     group: group ? (colour?.name && !group.name.includes(colour.name) ? `${colour.name} · ${group.name}` : group.name) : null, colour: colour?.hex ?? null,
     groupGuests: group && split ? booked.filter((g) => split.assignments[g.id] === group.id).length : null, guests: booked.length,
+    instructions: clean(assignment.instructions) || null, // what they must know for this tour (v0.162.0)
     sender, company, expiresAt: localToInstant(addDays(slot.date, 2), '00:00', destination?.timeZone ?? 'UTC'),
   };
 }
@@ -164,8 +165,9 @@ export function reconfirmText(trip, line, { sender = null, company = null, link 
     `Hello${info.name ? ` ${info.name}` : ''}${from.length ? `, this is ${from.join(' from ')}` : ''}. Just confirming your tour, please:`,
     `${info.tour} · ${info.when}${info.meeting ? ` · meeting point: ${info.meeting}` : ''}${info.place ? ` (${info.place})` : ''}`,
     info.group ? `Your group: ${info.group} (${guests(info.groupGuests)}). ${guests(info.guests)} on the whole tour.` : `${guests(info.guests)} on the tour.`,
+    info.instructions ? `Please note: ${info.instructions}` : null,
     link ? `Tap to confirm (or tell us you can't make it): ${link}` : 'Could you reply OK to confirm? Thank you!',
-  ];
+  ].filter(Boolean);
   return lines.join('\n');
 }
 

@@ -9,7 +9,8 @@
 //
 // A change is one of:
 //   (a Team colleague may ask to FORCE with force: true and forceReason: the owner then approves, declines or puts the guest on the waiting list instead)
-//   { type: 'move', guestId, slotId, to: { kind: 'activity', activityId } | { kind: 'leisure' } | { kind: 'dinner', bookingId, label } | { kind: 'waitlist', activityId }, force?, approvedBy? }
+//   { type: 'move', guestId, slotId, to: { kind: 'activity', activityId } | { kind: 'leisure' } | { kind: 'dinner', bookingId, label } | { kind: 'waitlist', activityId }, force?, approvedBy?, guestNote? }
+//       guestNote (v0.162.0): with a forced move, a short note the GUEST reads in their app and on their colour card ("Joins the visit, no painting").
 //       force: true lets a move go into a full tour (the dispatcher has authority; owner only). The journal
 //       then says "forced", with the optional note approvedBy ("Approved by Sam"). A dinner `to` is written
 //       by book-dinner below, never asked for directly (there is no "just move to this dinner" picker yet).
@@ -93,6 +94,7 @@
 //   { type: 'confirm-contact', contactId, activityId, confirmed }   a guide or driver reconfirmed (or not) for one tour, with who and when
 //   { type: 'confirm-contact', contactId, activityId, asked: true }  the reconfirmation message was sent to them (WhatsApp or text), with who and when
 //   { type: 'confirm-contact', contactId, activityId, answer: 'yes'|'no', note, answeredAt }  they answered by their link: confirmed, or cannot make it
+//   { type: 'confirm-contact', contactId, activityId, instructions }  what this guide or driver must know for this tour (v0.162.0), put in every reconfirmation
 //   { type: 'guest-left', guestId }                          "Guest left the trip": removed from every day-to-day
 //       list and count from now on, without touching a single booking. Reversible (guest-return, or Undo).
 //   { type: 'guest-return', guestId }                        brings a guest back who had left
@@ -299,6 +301,7 @@ export function validateChanges(trip, user, changes, journal = [], opts = {}) {
     const contact = (trip.contacts ?? []).find((x) => x.id === c.contactId);
     if (!contact || !contact.assignments.some((a) => a.activityId === c.activityId)) return fail('That person is not on this tour.');
     if (c.asked === true) return { ok: true };
+    if (c.instructions !== undefined) return typeof c.instructions === 'string' && c.instructions.length <= 300 ? { ok: true } : fail('The instructions are limited to 300 letters.');
     if (c.answer !== undefined) {
       if (c.answer !== 'yes' && c.answer !== 'no') return fail('The answer is yes or no.');
       if (String(c.note ?? '').length > 300) return fail('The note is too long.');
@@ -1187,20 +1190,21 @@ async function doApplyOnce(ctx, tripId, changes, opts = {}) {
   // A "move" of one guest in one half-day. to.kind 'dinner' is written only by book-dinner below
   // (there is no direct "move to this dinner" picker yet) — it never forces, so `forced` stays false.
   // to.kind 'waitlist' also never forces: joining a waitlist costs no seat.
-  const move = (guest, slot, to, cause, force = false, approvedBy = null, forceReason = null) => {
+  const move = (guest, slot, to, cause, force = false, approvedBy = null, forceReason = null, guestNote = null) => {
     const before = guestPlace(trip, guest, slot);
     const forced = force && to.kind === 'activity' && willBeOver(to.activityId);
     next.bookings[guest.id] ??= {};
     next.bookings[guest.id][slot.id] = to.kind === 'leisure' ? { kind: 'leisure' }
       : to.kind === 'dinner' ? { kind: 'dinner', bookingId: to.bookingId }
       : to.kind === 'waitlist' ? { kind: 'waitlist', activityId: to.activityId }
-      : { kind: 'activity', activityId: to.activityId };
+      : { kind: 'activity', activityId: to.activityId, ...(forced && guestNote ? { note: guestNote } : {}) };
 
     // Names are copied in as text, so the journal still reads correctly even if things are renamed later.
     entries.push({
       ...base(), type: 'move', cause,
       forced, approvedBy: forced ? approvedBy : null, // a forced move says who approved it (optional note)
       forceReason: forced ? forceReason : null,       // and, when a colleague asked for it, why
+      guestNote: forced ? guestNote : null,           // and what the guest reads about it (v0.162.0)
       guestId: guest.id, guestName: names.get(guest.id),
       ...where(trip, slot),
       from: describe(before),
@@ -1706,6 +1710,12 @@ async function doApplyOnce(ctx, tripId, changes, opts = {}) {
         }
         if (note && c.answer === 'yes') assignment.answerNote = note; else delete assignment.answerNote;
         what = c.answer === 'yes' ? `${contact.name} confirmed ${tour?.name ?? 'a tour'} by link` : `${contact.name} cannot make ${tour?.name ?? 'a tour'} (answered by link)`;
+      } else if (c.instructions !== undefined) {
+        // Instructions for this person on this tour (owner's request, 9 Dec 2026: "give them specific instructions as we reconfirm"). Kept, and written
+        // into every reconfirmation message and their answer page.
+        const text = c.instructions.trim();
+        if (text) assignment.instructions = text; else delete assignment.instructions;
+        what = text ? `Instructions for ${contact.name} on ${tour?.name ?? 'a tour'}` : `Instructions removed for ${contact.name} on ${tour?.name ?? 'a tour'}`;
       } else if (c.asked === true) {
         assignment.askedAt = at; assignment.askedBy = ctx.owner?.name ?? null;
         what = `Reconfirmation message sent to ${contact.name} for ${tour?.name ?? 'a tour'}`;
@@ -1904,7 +1914,8 @@ async function doApplyOnce(ctx, tripId, changes, opts = {}) {
       // Typed by the owner ("Approved by Sam"), or, for a colleague's request the owner approved, the owner's own name; the colleague's reason travels with it.
       const approvedBy = (opts.forceApproved ? String(opts.forceApproved.by ?? '') : String(change.approvedBy ?? '')).trim().slice(0, 60) || null;
       const forceReason = String(change.forceReason ?? '').trim().slice(0, 200) || null;
-      move(trip.guests.find((g) => g.id === change.guestId), trip.slots.find((s) => s.id === change.slotId), change.to, null, Boolean(change.force), approvedBy, forceReason);
+      const guestNote = String(change.guestNote ?? '').trim().slice(0, 80) || null;
+      move(trip.guests.find((g) => g.id === change.guestId), trip.slots.find((s) => s.id === change.slotId), change.to, null, Boolean(change.force), approvedBy, forceReason, guestNote);
       continue;
     }
 

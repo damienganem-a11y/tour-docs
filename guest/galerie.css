@@ -357,3 +357,7 @@ html, body, main { background: var(--g-paper); color: var(--g-ink); }
 .gal-service-price { color: var(--g-ink) !important; font-weight: 500; }
 .gal-service-note { font-style: italic; }
 .gal-service--day { padding: 10px 0 4px; border-bottom: 0; border-top: 1px dashed var(--g-line); }
+
+/* v0.162.0: the leader's note on a tour ("Joins the visit, no painting"), under the tour's name */
+.part-note { font-weight: 600; color: var(--g-ink, inherit); }
+.part-note::before { content: "Note · "; font-weight: 500; opacity: .7; }
