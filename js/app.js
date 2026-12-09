@@ -193,7 +193,7 @@ async function pushOnce(trip, entries) {
       if (accepted) await pushJournalEntries(trip.id, ctx.journal(trip.id)); // the whole journal, not only this call's lines: an earlier push may have failed
     }
     if (accepted) await markPushed(trip.id, trip.changeCount ?? 0);
-    if (accepted || trip.guestLinks) await sendGuestSheets(trip); // never throws: see below
+    if (accepted || trip.guestLinks) sendGuestSheetsSoon(trip.id); // never throws: see below
     if (accepted) noteSyncOk();
   } catch (error) {
     noteSyncProblem(error);
@@ -206,6 +206,17 @@ async function pushOnce(trip, entries) {
 // breaks the trip's own sync: it is kept in guestSheetInfo, which Settings > Guest links shows.
 const guestSheetInfo = { lastOkAt: null, error: null, sent: new Map(), heartbeatAt: new Map() };
 const HEARTBEAT_MS = 6 * 3600000; // resend every sheet at least this often while the leader's phone is open, so guests can tell a fresh programme from a forgotten one
+// After a change, the sheets are rebuilt once the taps stop (v0.163.0, owner's report of 10 Dec 2026: the app froze for seconds after each tap).
+// A roll call or a run of moves makes one rebuild, 2.5 seconds after the last change, with the trip as it is then; never during a tap.
+const sheetTimers = new Map();
+function sendGuestSheetsSoon(tripId) {
+  clearTimeout(sheetTimers.get(tripId));
+  sheetTimers.set(tripId, setTimeout(() => {
+    sheetTimers.delete(tripId);
+    const trip = state.trips.get(tripId);
+    if (trip) trackPush(sendGuestSheets(trip)).catch(() => {});
+  }, 2500));
+}
 async function sendGuestSheets(trip, { force = false } = {}) {
   if (!trip.guestLinks) return;
   try {
@@ -769,7 +780,7 @@ const ctx = {
     state.journal.set(trip.id, [...ctx.journal(trip.id), ...entries]);
     if (sent) {
       await markPushed(trip.id, trip.changeCount ?? 0);
-      if (ctx.roleFor(trip.id) === 'owner') trackPush(sendGuestSheets(trip)).catch(() => {});
+      if (ctx.roleFor(trip.id) === 'owner') sendGuestSheetsSoon(trip.id);
       noteSyncOk();
     } else trackPush(pushAndTrack(trip, entries)).catch(() => {});
     notifyAfterChange(trip, entries);

@@ -2,6 +2,7 @@
 // Pure: it only reads the trip and returns what matches, in groups. The screen is views/searchUi.js.
 //   Matching: every word typed must appear (accents and capitals ignored), at the start of a word or anywhere for 3 letters and more.
 
+import { dateFormat } from './time.js';
 import { displayNames, plain, guestPlace } from './rules.js';
 
 const words = (text) => plain(text).split(/\s+/).filter(Boolean);
@@ -21,7 +22,7 @@ export function searchTrip(trip, query, { pages = [], limit = 8, now = new Date(
   const slotOf = (id) => trip.slots.find((s) => s.id === id);
   const destOf = (id) => trip.destinations.find((d) => d.id === id);
   // Today's half-day of a guest, in words ("Altitude walk"), to say where they are now.
-  const todayIn = (zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const todayIn = (zone) => dateFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const todaySlots = trip.slots.filter((s) => s.date && s.date === todayIn(destOf(s.destinationId)?.timeZone ?? 'UTC'));
   const nowOf = (g) => {
     const p = todaySlots.map((s) => guestPlace(trip, g, s)).find((x) => x.kind === 'activity' || x.kind === 'dinner');

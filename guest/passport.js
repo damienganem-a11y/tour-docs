@@ -1,10 +1,14 @@
 // The virtual passport (the guest app): one stamp per destination, given when the group's first day there begins IN THAT PLACE'S OWN TIME ZONE.
 // Pure and small, so the leader's tests can check it: no page, no network.
 
+// Date formatters are slow to make (v0.163.0: making one per time shown froze the app for seconds): one per set of options, then reused.
+const FMT = new Map();
+const dateFormat = (locale, options) => { const key = `${locale}|${JSON.stringify(options ?? {})}`; let f = FMT.get(key); if (!f) { f = new Intl.DateTimeFormat(locale, options); FMT.set(key, f); } return f; };
+
 // What day is it in a time zone, as "2027-08-29"? `now` is a Date (or, to pretend, a plain "YYYY-MM-DD" string that is simply returned).
 export function dayIn(timeZone, now = new Date()) {
   if (typeof now === 'string') return now;
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  return dateFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
 // For each destination of the sheet: is its stamp given yet? ("2027-08-29" strings compare in date order.) `now` as for dayIn.
@@ -36,7 +40,7 @@ export function wallToInstant(date, clock, timeZone) {
   const [hh, mm] = clock.split(':').map(Number);
   const asUtc = Date.UTC(y, m - 1, d, hh, mm);
   const offsetAt = (instant) => {
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(instant));
+    const parts = dateFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(instant));
     const get = (type) => Number(parts.find((p) => p.type === type).value);
     return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - instant;
   };

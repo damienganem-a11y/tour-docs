@@ -7,7 +7,7 @@
 // orange, first in the list; tapping that name shows who approved it and who added them.
 
 import { h, pressable } from '../dom.js';
-import { formatTime, formatWeekdayDate } from '../time.js';
+import { dateFormat, formatTime, formatWeekdayDate } from '../time.js';
 import { alphabetical, displayNames, whoIsWhere, capacityInfo, capacityWords, countIn, slotLabel, colorOf, tourSplitState } from '../rules.js';
 import { pageHead, accentTitle, destinationMenu, destinationSub } from './chrome.js';
 import { startMove, startAddGuest, startCancelTour, showForcedInfo, proposePromotion } from './move.js';
@@ -290,14 +290,14 @@ function attentionCard(ctx, trip, slot, attention, names) {
 export function currentSlot(trip, now = new Date()) {
   const dateIn = (slot) => {
     const zone = trip.destinations.find((d) => d.id === slot.destinationId)?.timeZone ?? 'UTC';
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    return dateFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   };
   const dated = trip.slots.filter((slot) => slot.date);
   // In the afternoon, the afternoon half-day of today rather than the morning one.
   const today = dated.filter((slot) => slot.date === dateIn(slot));
   if (today.length > 0) {
     const zone = trip.destinations.find((d) => d.id === today[0].destinationId)?.timeZone ?? 'UTC';
-    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hour12: false }).format(now));
+    const hour = Number(dateFormat('en-GB', { timeZone: zone, hour: '2-digit', hour12: false }).format(now));
     const later = today.filter((slot) => !/morning/i.test(slot.half ?? ''));
     return hour >= 13 && later.length > 0 ? later[0] : today[0];
   }

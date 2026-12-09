@@ -25,6 +25,9 @@ import { installPlatform, shouldOffer, readOffer, openInstallSheet } from './ins
 import { initExplore, exploreView, exploreTodayCard, keepUpcomingStreets, exploreMapsBlock } from './explore.js';
 import { initAlbum, albumView, albumAvailable, albumNewCount, loadAlbum, sendQueue } from './album.js';
 import { putIn } from '../js/put.js';
+// Date formatters are slow to make (v0.163.0: making one per time shown froze the app for seconds): one per set of options, then reused.
+const FMT = new Map();
+const dateFormat = (locale, options) => { const key = `${locale}|${JSON.stringify(options ?? {})}`; let f = FMT.get(key); if (!f) { f = new Intl.DateTimeFormat(locale, options); FMT.set(key, f); } return f; };
 
 const TOKEN_KEY = 'tourdocs.guest.token';
 const SHEET_KEY = 'tourdocs.guest.sheet';
@@ -123,7 +126,7 @@ async function fetchSheet(token) {
 }
 
 // ---------- showing ----------
-const MONTHS_DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const MONTHS_DAY = dateFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dayDate = (iso) => MONTHS_DAY.format(new Date(`${iso}T00:00:00Z`));
 let simulatedDate = null; // owner's preview only: "pretend today is..." (set from the sheet's previewDate)
 const localToday = () => { if (simulatedDate) return simulatedDate; const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -131,7 +134,7 @@ const localToday = () => { if (simulatedDate) return simulatedDate; const d = ne
 // the date line, or lands late at night, then sees the same day everywhere in the app.
 const zoneOf = (sheet, destinationName) => sheet.destinations?.find((d) => d.name === destinationName)?.tz || null;
 const todayAt = (sheet, destinationName) => (simulatedDate ? simulatedDate : (zoneOf(sheet, destinationName) ? dayIn(zoneOf(sheet, destinationName), new Date()) : localToday()));
-const updatedText = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+const updatedText = (iso) => dateFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 
 // "Next up": the first thing still to come (an activity or a dinner), so the guest sees at once where to be next. The clock time of a
 // part is its start time, or a usual hour for its half-day; it is read in the phone's own clock (a guest on the trip is in the place).
@@ -282,7 +285,7 @@ function readInbox() {
 const unreadCount = () => { const seen = Number(store.get(INBOX_SEEN_KEY)) || 0; return inbox.filter((m) => m.at > seen).length; };
 async function refreshInbox() { inbox = await readInbox(); if (currentSheet && !view.inbox && (view.tab ?? 'today') === 'today' && view.tour === undefined && view.rest === undefined && !view.options && !view.eat && !view.credits) paint(); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (event) => { if (event.data?.type === 'inbox') refreshInbox(); });
-const messageTime = (at) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
+const messageTime = (at) => dateFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
 
 const bellIcon = () => { const span = h('span', { class: 'atl-icon' }); span.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'; return span; };
 
@@ -452,7 +455,7 @@ function todayView(sheet, offline) {
     h('div', { class: 'atl-bar' }, h('span', { class: 'atl-bar-left' }, bell),
       h('button', { class: 'atl-dot', type: 'button', 'aria-label': 'My profile', onclick: () => profileModal(sheet) }, initials)));
   // "Hello" in the language of the place, for the time of day there.
-  const hour = simulatedDate ? 9 : (() => { try { return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: zoneOf(sheet, day.destination) || undefined }).format(new Date())); } catch { return 12; } })();
+  const hour = simulatedDate ? 9 : (() => { try { return Number(dateFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: zoneOf(sheet, day.destination) || undefined }).format(new Date())); } catch { return 12; } })();
   const hello = greetingFor(place?.country ?? day.country, hour);
   const title = h('div', { class: 'atl-title' },
     h('span', { class: 'atl-pill' }, label),
@@ -534,7 +537,7 @@ function programView(sheet, offline) {
   const pills = h('div', { class: 'prog-days', role: 'tablist', 'aria-label': 'Days' }, sheet.program.map((d) => h('button', {
     class: `prog-day${d.date === day.date ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(d.date === day.date),
     onclick: () => { programDate = d.date; paint(); },
-  }, h('small', {}, new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`))), String(Number(d.date.slice(8))))));
+  }, h('small', {}, dateFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`))), String(Number(d.date.slice(8))))));
   const line = (r) => {
     const node = h('div', { class: `prog-row${r.mine ? ' mine' : ''}${r.kind === 'note' ? ' note' : ''}` },
       h('div', { class: 'prog-time' }, r.clock || ''),
@@ -603,7 +606,7 @@ function programmeView(sheet) {
 
 // ---------- the passport ----------
 const STAMPS_SEEN_KEY = 'tourdocs.guest.stamps';
-const stampDate = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`)).toUpperCase();
+const stampDate = (iso) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`)).toUpperCase();
 // A stamp is remembered by name AND first date, so two places with the same name (or a changed date) never share a stamp. (Older copies kept the name only: still honoured.)
 const stampKey = (d) => `${d.name}|${d.firstDate}`;
 const isSeen = (seen, d) => seen.includes(stampKey(d)) || seen.includes(d.name);
@@ -696,7 +699,7 @@ function destinationView(sheet, index, offline) {
   const theme = ex.theme ?? {};
   const style = exStyle(theme);
   const zone = d.tz || 'UTC';
-  const clock = (() => { try { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(new Date()); } catch { return ''; } })();
+  const clock = (() => { try { return dateFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(new Date()); } catch { return ''; } })();
   const open = d.unlocked;
   const stepButton = (label, onclick) => h('button', { class: 'ex-btn', type: 'button', onclick }, label);
   const star = (i) => (entry.stars[i] ? ' \u2605' : '');
@@ -1328,7 +1331,7 @@ async function manualRefresh() {
   if (currentSheet && !currentSheet.ended) paint();
   setTimeout(() => { refreshNote = null; if (currentSheet && !currentSheet.ended) paint(); }, 3000);
 }
-const clockOf = (d) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+const clockOf = (d) => dateFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 function updatedRow(sheet) {
   const when = sheet.updatedAt ? `Updated ${updatedText(sheet.updatedAt)}` : '';
   const checked = lastChecked ? ` · checked ${clockOf(lastChecked)}` : '';

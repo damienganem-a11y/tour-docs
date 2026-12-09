@@ -8,6 +8,9 @@
 
 import { distanceMeters, distanceText, bearing, directionsUrl, kindOf } from '../js/explore.js';
 import { putIn } from '../js/put.js';
+// Date formatters are slow to make (v0.163.0: making one per time shown froze the app for seconds): one per set of options, then reused.
+const FMT = new Map();
+const dateFormat = (locale, options) => { const key = `${locale}|${JSON.stringify(options ?? {})}`; let f = FMT.get(key); if (!f) { f = new Intl.DateTimeFormat(locale, options); FMT.set(key, f); } return f; };
 
 const STREETS_CACHE = 'tourdocs-maps-v1';
 let deps = null; // { h, plainHead }
@@ -190,7 +193,7 @@ export function exploreView(sheet, index, offlineBanner) {
 // The card on Today while the guest is at a stop that has a map.
 export function exploreTodayCard(sheet, go, now = new Date()) {
   const { h } = deps;
-  const dayThere = (tz) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now); } catch { return now.toISOString().slice(0, 10); } };
+  const dayThere = (tz) => { try { return dateFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now); } catch { return now.toISOString().slice(0, 10); } };
   const index = (sheet.destinations ?? []).findIndex((d) => d.map && d.firstDate && d.firstDate <= dayThere(d.tz) && dayThere(d.tz) <= d.lastDate);
   if (index < 0) return null;
   const d = sheet.destinations[index];
@@ -205,7 +208,7 @@ export function exploreMapsBlock(sheet, go) {
   const { h } = deps;
   const stops = (sheet.destinations ?? []).map((d, index) => ({ d, index })).filter(({ d }) => d.map);
   if (stops.length === 0) return null;
-  const when = (d) => { try { return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.firstDate}T12:00:00Z`)); } catch { return ''; } };
+  const when = (d) => { try { return dateFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.firstDate}T12:00:00Z`)); } catch { return ''; } };
   return h('div', { class: 'xm-maps' },
     h('div', { class: 'block-title' }, 'Maps of the stops'),
     stops.map(({ d, index }) => h('button', { class: 'xm-row', type: 'button', onclick: () => go({ map: index }) },

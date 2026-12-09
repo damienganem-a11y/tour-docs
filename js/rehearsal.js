@@ -5,14 +5,14 @@
 //   - an evening with two restaurants and nobody booked (the dinner alert is at 15:00).
 // Pure: it gives the trip file's content (the same shape as the sample trips); trips.js loads it like any other file. Fictional names only.
 
-import { addDays } from './time.js';
+import { dateFormat, addDays } from './time.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (minutes) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
 
 // "now" as { date: 'YYYY-MM-DD', minutes: minutes since midnight } on the clock of `timeZone`.
 function wallNow(now, timeZone) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map((p) => [p.type, p.value]));
+  const parts = Object.fromEntries(dateFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map((p) => [p.type, p.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 

@@ -12,7 +12,7 @@ import { applyChange, validateChanges, enqueue, outsideScope, holdsForOwner, Sta
 import { decideSync, diagnoseSync, plainSyncError } from './sync.js';
 import { makeOwner } from './users.js';
 import { newId } from './ids.js';
-import { localToInstant, formatTime, formatMoment, formatWeekdayDate, tripDates, isValidTimeZone, formatTypedTime, localDateNow, addDays } from './time.js';
+import { localToInstant, formatTime, formatMoment, formatWeekdayDate, tripDates, isValidTimeZone, formatTypedTime, localDateNow, addDays, dateFormat } from './time.js';
 import { groupBatches, journalItems, lastUndoable, summarize, wasForced, forcedPlacements, waitlistOrder, USE_UNDO_SCOPE, DESTINATION_UNDO_SCOPE, GUEST_UNDO_SCOPE, BRANDING_UNDO_SCOPE, GROUPS_UNDO_SCOPE } from './journal.js';
 import { findRollCall, vehicleLabel, rollCallState } from './rollcall.js';
 import { pressable } from './dom.js';
@@ -636,6 +636,13 @@ const restoredExactly = (a, b) => JSON.stringify({ ...a, changeCount: 0 }) === J
     countIn(ctx.state, hammam) === 10 && restoredExactly(ctx.state, trip) && groupBatches(ctx.entries).length === 2 && groupBatches(ctx.entries)[0].undone);
   check('The undo line says what it undid, including "forced"', /^Undid: .*\(forced, approved by Sam Reed\)$/.test(summarize(groupBatches(ctx.entries)[1])), summarize(groupBatches(ctx.entries)[1]));
   check('Forced journal lines never contain dietary info', !/allerg|shellfish|dietary/i.test(JSON.stringify(ctx.entries)));
+}
+
+// --- Speed (v0.163.0): a date formatter is made once per set of options and reused (making one per time shown froze the phone) ---
+{
+  const a = dateFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit' }); const b2 = dateFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit' });
+  const t0 = performance.now(); for (let i = 0; i < 2000; i++) formatTime('2027-06-10T06:15:00.000Z', 'Europe/Paris'); const ms = performance.now() - t0;
+  check('Date formatters are reused, and 2000 times are written in well under a second', a === b2 && formatTime('2027-06-10T06:15:00.000Z', 'Europe/Paris') === '08:15' && ms < 500, `${Math.round(ms)} ms`);
 }
 
 // --- Who is in a tour by force, right now (shown in orange in the list) ---

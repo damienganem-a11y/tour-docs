@@ -10,7 +10,7 @@ import { showToast, openSheet, closeSheet } from '../ui.js';
 import { plural, joinNames } from '../rules.js';
 import { pageHead } from './chrome.js';
 import { notice } from './move.js';
-import { addDays, formatFullMoment, formatTime, localDateNow, localToInstant } from '../time.js';
+import { dateFormat, addDays, formatFullMoment, formatTime, localDateNow, localToInstant } from '../time.js';
 import { AUTO_KINDS, MESSAGE_TEMPLATES, audienceGuestIds, autoNotifySettings, clockProposals, draftError, draftRow } from '../scheduledMessages.js';
 import { putIn } from '../put.js';
 
@@ -87,7 +87,7 @@ export function scheduledSettingsPage(ctx, trip, { embedded = false } = {}) {
     [date, time, zone].forEach((input) => input.addEventListener('input', showWhen));
     const inTwo = h('button', { class: 'btn btn--small btn--plain', type: 'button', onclick: () => {
       const soonAt = new Date(Date.now() + 2 * 60000);
-      date.value = new Intl.DateTimeFormat('en-CA', { timeZone: zone.value, year: 'numeric', month: '2-digit', day: '2-digit' }).format(soonAt);
+      date.value = dateFormat('en-CA', { timeZone: zone.value, year: 'numeric', month: '2-digit', day: '2-digit' }).format(soonAt);
       time.value = formatTime(soonAt.toISOString(), zone.value);
       showWhen();
     } }, 'Send in 2 minutes (to test)');

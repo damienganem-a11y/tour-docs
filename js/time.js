@@ -16,10 +16,20 @@ export function formatTypedTime(raw) {
   return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
 }
 
+// Date formatters are slow to make: on a phone, making a new one for every time shown froze the app for seconds after each change
+// (owner's report of 10 Dec 2026: 160 guests' programmes are rebuilt after a change). One per set of options, made once and reused.
+const FMT = new Map();
+export function dateFormat(locale, options) {
+  const key = `${locale}|${JSON.stringify(options ?? {})}`;
+  let f = FMT.get(key);
+  if (!f) { f = new Intl.DateTimeFormat(locale, options); FMT.set(key, f); }
+  return f;
+}
+
 // Is this a time zone name the browser knows, such as "Asia/Tokyo"?
 export function isValidTimeZone(timeZone) {
   try {
-    new Intl.DateTimeFormat('en-GB', { timeZone });
+    new Intl.DateTimeFormat('en-GB', { timeZone }); // (not cached: this one is only a check)
     return typeof timeZone === 'string' && timeZone.length > 0;
   } catch {
     return false;
@@ -28,7 +38,7 @@ export function isValidTimeZone(timeZone) {
 
 // How far ahead of UTC a time zone is at a given moment, in minutes. Tokyo is +540, Lisbon in winter is 0.
 export function offsetMinutes(timeZone, instantMs) {
-  const parts = new Intl.DateTimeFormat('en-GB', {
+  const parts = dateFormat('en-GB', {
     timeZone, hourCycle: 'h23',
     year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
   }).formatToParts(new Date(instantMs));
@@ -55,14 +65,14 @@ export function localToInstant(date, time, timeZone) {
 
 // An exact moment shown as a clock time in a time zone: ("2027-01-12T15:00:00.000Z", "Europe/Lisbon") -> "15:00".
 export function formatTime(instant, timeZone) {
-  return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  return dateFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .format(new Date(instant));
 }
 
 // An exact moment as a short date and time in a time zone:
 // ("2027-01-12T15:30:00.000Z", "Asia/Tokyo") -> "13 Jan, 00:30".
 export function formatMoment(instant, timeZone) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const parts = dateFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date(instant));
   const part = (type) => parts.find((p) => p.type === type).value;
   return `${part('day')} ${part('month')}, ${part('hour')}:${part('minute')}`;
@@ -71,7 +81,7 @@ export function formatMoment(instant, timeZone) {
 // An exact moment as a full date and time in a time zone, for export headers and version labels:
 // ("2027-01-14T05:32:00.000Z", "Asia/Tokyo") -> "14 Jan 2027, 14:32".
 export function formatFullMoment(instant, timeZone) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const parts = dateFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date(instant));
   const part = (type) => parts.find((p) => p.type === type).value;
   return `${part('day')} ${part('month')} ${part('year')}, ${part('hour')}:${part('minute')}`;
@@ -81,7 +91,7 @@ export function formatFullMoment(instant, timeZone) {
 // single "today": Kyoto can already be tomorrow while Lisbon is still on today. Used to tell a half-day
 // that is over from one that is not (see "Earlier in the trip" on a guest's page).
 export function localDateNow(timeZone) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return dateFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
 // ---------- Calendar dates (a day, with no time and no time zone) ----------
@@ -102,7 +112,7 @@ function formatDay(date, withYear) {
 // "2027-01-16" -> "Sat 16 Jan"
 export function formatWeekdayDate(date) {
   const [year, month, day] = date.split('-').map(Number);
-  const parts = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const parts = dateFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
     .formatToParts(new Date(Date.UTC(year, month - 1, day)));
   const part = (type) => parts.find((p) => p.type === type).value;
   return `${part('weekday')} ${part('day')} ${part('month')}`; // built by hand so the wording is the same on every phone

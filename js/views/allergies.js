@@ -6,6 +6,7 @@
 // Two levels only (owner's decision, 6 Dec 2026): ALLERGY (medical, must be respected, red) and PREFERENCE. "Where today" filters all three.
 // This page only READS (the owner's buttons open the editor of dietEdit.js). Nothing here goes into an export or the journal.
 
+import { dateFormat } from '../time.js';
 import { h } from '../dom.js';
 import { openSheet, closeSheet } from '../ui.js';
 import { displayNames, guestPlace, plain, partyLabel } from '../rules.js';
@@ -23,7 +24,7 @@ let oneIndex = 0;        // which guest the "One by one" view shows
 function slotsOfToday(trip, now = new Date()) {
   return trip.slots.filter((s) => {
     const zone = trip.destinations.find((d) => d.id === s.destinationId)?.timeZone ?? 'UTC';
-    return s.date && s.date === new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    return s.date && s.date === dateFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   });
 }
 

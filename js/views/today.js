@@ -3,7 +3,7 @@
 
 import { conflictSheet } from './inbox.js';
 import { h } from '../dom.js';
-import { tripDates, formatTime, formatWeekdayDate, localDateNow } from '../time.js';
+import { dateFormat, tripDates, formatTime, formatWeekdayDate, localDateNow } from '../time.js';
 import { programOf } from '../program.js';
 import { tripWarnings, countIn, dinnerCountIn } from '../rules.js';
 import { pageHead } from './chrome.js';
@@ -23,7 +23,7 @@ export function nextTour(trip, now = new Date()) {
 
 // Every tour of today (not cancelled), each judged in its own destination's time zone, in the order they leave (a tour with no time last).
 export function toursOfToday(trip, now = new Date()) {
-  const todayIn = (zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const todayIn = (zone) => dateFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const slotIds = new Set(trip.slots.filter((s) => s.date && s.date === todayIn(trip.destinations.find((d) => d.id === s.destinationId)?.timeZone ?? 'UTC')).map((s) => s.id));
   return trip.activities.filter((a) => !a.cancelled && slotIds.has(a.slotId))
     .sort((a, b) => (a.startsAt ?? '9').localeCompare(b.startsAt ?? '9') || a.name.localeCompare(b.name));
@@ -42,7 +42,7 @@ export function mainTour(todays, upcoming, now = new Date()) {
 export function programToday(trip, now = new Date()) {
   const found = [];
   for (const destination of trip.destinations) {
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: destination.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    const today = dateFormat('en-CA', { timeZone: destination.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
     for (const day of programOf(trip, destination.id)) if (day.date === today) found.push({ destination, day });
   }
   return found;
@@ -190,7 +190,7 @@ function sinceLastCard(ctx, trip) {
 // seating, with how many guests. `past`: the moment is over (a tour or dinner that began more than 30 minutes ago), judged in the place's own time.
 export function dayTimeline(trip, tours, now = new Date()) {
   const base = `#/trip/${trip.id}`;
-  const clockIn = (zone) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(now.getTime() - 30 * 60000));
+  const clockIn = (zone) => dateFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(now.getTime() - 30 * 60000));
   const items = [];
   for (const t of tours) {
     const slot = trip.slots.find((x) => x.id === t.slotId); const d = trip.destinations.find((x) => x.id === slot.destinationId);
