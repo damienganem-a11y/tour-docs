@@ -638,6 +638,19 @@ const restoredExactly = (a, b) => JSON.stringify({ ...a, changeCount: 0 }) === J
   check('Forced journal lines never contain dietary info', !/allerg|shellfish|dietary/i.test(JSON.stringify(ctx.entries)));
 }
 
+// --- River cruise set-up (v0.164.0): no requests from the guests' app, the team gives each colour its guide and keeps the programme ---
+{
+  const ctxQ = makeCtx();
+  const off = await applyChange(ctxQ, trip.id, { type: 'guest-links', action: 'asks-off' });
+  const g0 = ctxQ.state.guests[0];
+  check('Guests can be kept from asking to switch in their app (they come to the desk); their programme says so', off.ok && ctxQ.state.guestAsks === false && buildGuestSheet(ctxQ.state, g0, 'x').ask === false
+    && buildGuestSheet({ ...ctxQ.state, guestAsks: undefined }, g0, 'x').ask === true);
+  const team = { id: 'u9', role: 'team', name: 'Kim' };
+  check('A Team colleague (an Adventure Guide) may update the daily programme and reconfirm or place the local team, not the deep settings',
+    validateChanges(ctxQ.state, team, [{ type: 'set-program', destinationId: ctxQ.state.destinations[0].id, days: [] }]).ok
+    && !validateChanges(ctxQ.state, team, [{ type: 'edit-activity', activityId: ctxQ.state.activities[0].id, name: 'x' }]).ok);
+}
+
 // --- Speed (v0.163.0): a date formatter is made once per set of options and reused (making one per time shown froze the phone) ---
 {
   const a = dateFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit' }); const b2 = dateFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit' });
@@ -2902,7 +2915,9 @@ function readZip(bytes) {
   check('Program: undoing the time zone change puts the old moments back', JSON.stringify(programOf(ctxP.state, lisbonP.id)) === JSON.stringify(stored));
   const undone = await applyChange(ctxP, trip.id, { type: 'undo' });
   check('Program: undo takes the saved program back', undone.ok && programOf(ctxP.state, lisbonP.id).length === 0, undone.error);
-  check('Program: a Jet Staff colleague cannot change it', !(await applyChange(makeCtx({ id: 'j', name: 'Jet', role: 'team' }), trip.id, { type: 'set-program', destinationId: lisbonP.id, days })).ok);
+  // v0.164.0 (owner's decision, 10 Dec 2026): the Team colleagues keep the daily programme (the Adventure Guides of a river cruise); a view-only Expert cannot.
+  check('Program: a Team colleague can change it, a view-only Expert cannot', (await applyChange(makeCtx({ id: 'j', name: 'Jet', role: 'team' }), trip.id, { type: 'set-program', destinationId: lisbonP.id, days })).ok
+    && !(await applyChange(makeCtx({ id: 'v', name: 'Viv', role: 'viewer' }), trip.id, { type: 'set-program', destinationId: lisbonP.id, days })).ok);
 }
 
 // --- The Today screen: the next tour ---
@@ -4220,6 +4235,14 @@ function readZip(bytes) {
     ins.ok && paulIns.assignment.instructions === 'Red group, no painting.' && reconfirmText(cx.state, paulIns, {}).includes('Please note: Red group, no painting.')
     && confirmInfo(cx.state, paulIns, {}).instructions === 'Red group, no painting.' && !tooLong.ok);
   await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, instructions: '' });
+  // v0.164.0: the team gives each guide or driver their colour group on the tour
+  const grp = (cx.state.splits ?? []).find((x) => x.activityId === tour.id)?.groups.at(-1);
+  if (grp) {
+    const okG = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, groupId: grp.id });
+    const badG = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, groupId: 'nope' });
+    check('A guide or driver can be given a colour group of the tour (journaled); a group from elsewhere is refused',
+      okG.ok && contactsForTour(cx.state, tour.id).find((x) => x.contact.id === paul.contact.id).assignment.groupId === grp.id && !badG.ok && /goes with the/.test(summarize(groupBatches(cx.entries).at(-1))));
+  }
   const asked = await applyChange(cx, cx.state.id, { type: 'confirm-contact', contactId: paul.contact.id, activityId: tour.id, asked: true });
       const paulNow = contactsForTour(cx.state, tour.id).find((x) => x.contact.name === 'Paul Bus');
       check('Sending the message is noted on the tour (when, journaled), and he is still waiting to be reconfirmed', asked.ok && Boolean(paulNow.assignment.askedAt) && !paulNow.assignment.confirmedAt && /Reconfirmation message sent to Paul Bus/.test(summarize(groupBatches(cx.entries).at(-1))));

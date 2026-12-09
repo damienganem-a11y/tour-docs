@@ -17,6 +17,7 @@ import { openColourChange } from './colourQuick.js';
 import { staleWarning } from './staleColours.js';
 import { exportGroupsPdf, exportGroupsOverviewPdf, exportGroupsXlsx, exportGroupCards } from '../export.js';
 import { putIn } from '../put.js';
+import { contactsForTour } from '../contacts.js';
 
 // A labelled field for the sheets: the label above (always readable), the input, then a hint below that wraps (a placeholder
 // gets cut off on a phone, so nothing important is written as a placeholder).
@@ -205,6 +206,7 @@ function splitPage(ctx, trip, split) {
       h('div', { class: 'chips' }, [...members].sort(alphabetical(names)).map((g) => h('button', {
         class: 'chip', type: 'button', disabled: locked, onclick: () => moveGuestSheet(ctx, trip, split, g),
       }, names.get(g.id)))),
+      split.activityId ? guideLine(ctx, trip, split, group) : null,
       h('div', { class: 'card-actions' },
         h('button', { class: 'btn btn--small btn--plain', type: 'button', disabled: locked, onclick: () => addPeopleSheet(ctx, trip, split, group) }, '+ Add people')));
   });
@@ -377,5 +379,35 @@ function deleteSplitSheet(ctx, trip, split) {
       onclick: async () => { if (await save(ctx, trip, { type: 'delete-split', splitId: split.id }, 'Split deleted')) ctx.go(`#/trip/${trip.id}/settings/groups`); },
     }, 'Delete')],
     cancelLabel: 'Keep it',
+  });
+}
+
+// The guide (and driver) of one colour group (v0.164.0, owner's decision of 10 Dec 2026: the Adventure Guides give each colour its guide). Staff only:
+// guests see only their colour and follow its sign. Lets the team answer "who was my guide?" at a glance, and is shown on each guest's page.
+function guideLine(ctx, trip, split, group) {
+  const people = contactsForTour(trip, split.activityId);
+  const mine = people.filter((x) => x.assignment.groupId === group.id);
+  const text = mine.length ? mine.map((x) => `${x.contact.job}: ${x.contact.name}`).join(' · ') : 'No guide yet';
+  return h('div', { class: 'guide-line' },
+    h('span', { class: mine.length ? '' : 'muted' }, text),
+    h('button', { class: 'btn btn--small btn--plain', type: 'button', disabled: Boolean(trip.archivedAt), onclick: () => pickGuide(ctx, trip, split, group) }, mine.length ? 'Change' : 'Assign a guide'));
+}
+function pickGuide(ctx, trip, split, group) {
+  const people = contactsForTour(trip, split.activityId);
+  const groupName = (id) => split.groups.find((g) => g.id === id)?.name;
+  const set = async (x, groupId) => {
+    const result = await applyChange(ctx, trip.id, { type: 'confirm-contact', contactId: x.contact.id, activityId: split.activityId, groupId });
+    if (result.ok) { closeSheet(); ctx.refresh(); showToast(groupId ? `${x.contact.name} goes with ${group.name}` : `${x.contact.name}: no colour group`); } else showToast(result.error, true);
+  };
+  openSheet({
+    eyebrow: `${group.name} group`, title: 'Who goes with this group?', cancelLabel: 'Close',
+    body: people.length === 0
+      ? [notice('No guide or driver on this tour yet. Add them in Settings › Local team (or import the agency\'s file), then come back here.')]
+      : people.map((x) => {
+        const here = x.assignment.groupId === group.id;
+        return choiceRow({ title: x.contact.name, detail: [x.contact.job, x.contact.languages].filter(Boolean).join(' · '),
+          badge: here ? { text: '✓ This group' } : x.assignment.groupId ? { text: groupName(x.assignment.groupId) ?? '' } : null, current: here,
+          onclick: () => set(x, here ? null : group.id) });
+      }),
   });
 }

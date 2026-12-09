@@ -143,6 +143,7 @@ function openTripMenu(ctx, trip) {
       role === 'viewer' ? null : row('Send a list or a sheet', 'Guest lists, reservation sheets, as PDF or Excel', () => sendSheet(ctx, trip)),
       role === 'viewer' ? null : row('Settings', ctx.simpleFor(trip.id) ? 'Documents, requests, this phone' : 'Set-up, team, documents, this phone', () => ctx.go(`#/trip/${trip.id}/settings`)),
       row('Search everything', 'A guest, a tour, a restaurant, a page', () => openSearch(ctx, trip, SETTINGS_SECTIONS)),
+      role === 'viewer' ? null : row('Program of the day', 'Onboard activities, briefings, all aboard: what guests see and are reminded of', () => ctx.go(`#/trip/${trip.id}/settings/program`)), // v0.164.0
       role === 'viewer' ? null : row('New special request', 'Spa, hair, a private guide or driver, for a guest', () => openServiceForm(ctx, trip.id)),
       row('Change trip', 'Back to the list of your trips', () => ctx.go('#/')),
       row('This phone and my account', 'Notifications, Face ID, sign out', () => openAccountSheet(ctx))),

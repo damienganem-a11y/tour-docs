@@ -610,3 +610,6 @@ button.diet-row { width: 100%; text-align: left; font: inherit; cursor: pointer;
 .one-pos { min-width: 64px; text-align: center; font: 600 16px Inter, sans-serif; color: var(--g-muted); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.diet-row--allergy, .need-sum--allergy, .one-card--allergy) { border-color: #ff6b5e; } }
 :root[data-theme="dark"] :is(.diet-row--allergy, .need-sum--allergy, .one-card--allergy) { border-color: #ff6b5e; }
+
+/* v0.164.0: the guide of a colour group, under the group's names */
+.guide-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--g-line); font-size: 16px; }

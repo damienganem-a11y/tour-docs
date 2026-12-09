@@ -125,6 +125,7 @@ export function todayPage(ctx, trip, sections = []) {
 
   const simple = ctx.simpleFor?.(trip.id) ?? false;
   const first = (ctx.owner?.name ?? '').trim().split(/\s+/)[0];
+  const todayDestination = trip.destinations.find((d) => trip.slots.some((x) => x.destinationId === d.id && x.date === localDateNow(d.timeZone)));
   return h('div', {},
     pageHead({ eyebrow: trip.name, title: `${greeting()}${first ? `, ${first}` : ''}` }),
     searchLauncher(ctx, trip, sections),
@@ -138,6 +139,9 @@ export function todayPage(ctx, trip, sections = []) {
     attention.length > 0 ? h('h3', { class: 'section-title section-title--alert' }, `Needs attention (${attention.length})`) : null,
     attention.length > 0 ? h('div', { class: 'menu' }, attention) : h('p', { class: 'all-clear' }, 'Nothing else needs your attention.'),
     program.length > 0 ? h('h3', { class: 'section-title' }, 'Program of the day') : null,
+    // No programme written for today yet: one tap to start it (v0.164.0, owner: the Adventure Guides keep the daily programme; it feeds the guest
+    // app, the 15-minute reminders and the screens, and replaces the printed sheet on the desk).
+    program.length === 0 && role !== 'viewer' && todayDestination ? h('div', { class: 'menu' }, row(`${base}/settings/program/${todayDestination.id}`, 'Program of the day', `Nothing written for today in ${todayDestination.name} yet: add the onboard activities, the briefing, all aboard…`)) : null,
     ...program,
     // The simple version of the app (a colleague the owner has not unlocked, Settings > Team) stops here: the day, the roll call, what waits. Nothing else.
     role === 'viewer' || simple ? null : h('h3', { class: 'section-title' }, 'Often used'),

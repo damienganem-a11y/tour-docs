@@ -1112,7 +1112,7 @@ function optionsView(sheet, tourIndex, offline) {
         h('div', { class: 'what' }, tour.name),
         h('div', { class: 'line' }, [tour.time ? `Starts ${tour.time}` : null, tour.info?.duration].filter(Boolean).join(' · ')),
         h('div', { class: 'chips' }, tour.info?.difficulty ? chip(DIFFICULTY[tour.info.difficulty].label, `chip--${tour.info.difficulty}`) : null),
-        h('button', { class: 'other-btn', type: 'button', onclick: (event) => { event.stopPropagation(); askSwitch(sheet, tourIndex, index); } }, 'Ask to switch')));
+        sheet.ask === false ? null : h('button', { class: 'other-btn', type: 'button', onclick: (event) => { event.stopPropagation(); askSwitch(sheet, tourIndex, index); } }, 'Ask to switch')));
     card.addEventListener('click', () => openTour(index));
     return card;
   });
@@ -1122,7 +1122,8 @@ function optionsView(sheet, tourIndex, offline) {
       offline,
       h('div', { class: 'atl-note' }, h('small', {}, 'You are booked on'), h('b', {}, mine.name)),
       h('div', { class: 'atl-cards' }, ...cards),
-      h('div', { class: 'atl-note' }, h('small', {}, 'Want to change?'), h('span', {}, 'Tap "Ask to switch" on the tour you prefer. Your leader decides and you are told here.')),
+      // v0.164.0: on a trip where guests do not ask from the app (a river cruise), they are sent to the desk instead.
+      h('div', { class: 'atl-note' }, h('small', {}, 'Want to change?'), h('span', {}, sheet.ask === false ? `Come and see the ${sheet.staffLabel || 'team'} at the desk.` : 'Tap "Ask to switch" on the tour you prefer. Your leader decides and you are told here.')),
       myRequestsBlock()),
   ];
 }

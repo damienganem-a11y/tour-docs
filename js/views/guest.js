@@ -6,6 +6,7 @@
 // day by day, in that half-day's OWN destination time zone, so a trip in several time zones is still
 // right): the top of the list is always where you would look next.
 
+import { contactsForTour } from '../contacts.js';
 import { h } from '../dom.js';
 import { formatTime, formatWeekdayDate, localDateNow } from '../time.js';
 import { alphabetical, bySeat, plain, displayNames, partyLabel, guestPlace, splitPastSlots, bySlotOrder, PART_CODE, tourShort } from '../rules.js';
@@ -205,7 +206,12 @@ function slotRow(ctx, trip, guest, slot) {
     kind = 'activity';
     title = place.activity.name;
     // The start time is shown in the local time of the destination.
-    detail = [destination.name, place.activity.startsAt ? formatTime(place.activity.startsAt, destination.timeZone) : '', place.activity.meeting]
+    // v0.164.0: the guest's colour group on this tour and its guide (staff only), and the leader's note on a forced place.
+    const split = (trip.splits ?? []).find((x) => x.activityId === place.activity.id && x.assignments[guest.id] !== undefined);
+    const group = split?.groups.find((g) => g.id === split.assignments[guest.id]);
+    const guides = group ? contactsForTour(trip, place.activity.id).filter((x) => x.assignment.groupId === group.id && x.contact.job === 'Guide').map((x) => x.contact.name) : [];
+    detail = [destination.name, place.activity.startsAt ? formatTime(place.activity.startsAt, destination.timeZone) : '', place.activity.meeting,
+      group ? `${group.name} group${guides.length ? `, guide ${guides.join(' & ')}` : ''}` : null, trip.bookings[guest.id]?.[slot.id]?.note ?? null]
       .filter(Boolean).join(' · ');
   } else if (place.kind === 'leisure') {
     kind = 'leisure';

@@ -264,6 +264,7 @@ export function summarize(batch) {
     if (action === 'album-settings') return 'The settings of Our Album were changed';
     if (action === 'farewell') return 'The message guests read after the trip was changed';
     if (action === 'options-on' || action === 'options-off') return action === 'options-on' ? 'Guests can now see the other options of their tours' : 'Guests can no longer see the other options of their tours';
+    if (action === 'asks-on' || action === 'asks-off') return action === 'asks-on' ? 'Guests can ask to switch tours from their app' : 'Guests can no longer ask to switch from their app: they come to the desk';
     const who = guestName ?? plural(count, 'guest');
     return action === 'create' ? `Created guest links for ${who}`
       : action === 'renew' ? `Made a new guest link for ${who} (the old one stopped working)`

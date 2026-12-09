@@ -179,6 +179,7 @@ export function buildGuestSheet(trip, guest, now) {
       return { name: d.name, country: d.country || '', photo: d.photo || '', facts: (d.facts ?? []).slice(0, 6), tz: d.timeZone, firstDate: dates[0] ?? null, lastDate: dates[dates.length - 1] ?? null, ...(explorerForGuest(trip, d) ? { ex: explorerForGuest(trip, d) } : {}), ...(exploreForGuest(d, STREETS_BASE) ? { map: exploreForGuest(d, STREETS_BASE) } : {}) }; // ex: Passport Explorer content, only once the owner validated it
     }).filter((d) => d.firstDate),
     options: trip.guestOptions !== false,
+    ask: trip.guestAsks !== false, // v0.164.0: false = no "Ask to switch" in the guest app (a river cruise: they come to the desk)
     theme: tripAccent(trip.branding), // the colour the guest app wears: the company's, else Tour Docs orange
     expiresOn: guestLinkExpiry(trip), // the guest app also stops showing the programme after this day, even with no connection
     farewell: farewellOf(trip),

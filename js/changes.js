@@ -95,6 +95,7 @@
 //   { type: 'confirm-contact', contactId, activityId, asked: true }  the reconfirmation message was sent to them (WhatsApp or text), with who and when
 //   { type: 'confirm-contact', contactId, activityId, answer: 'yes'|'no', note, answeredAt }  they answered by their link: confirmed, or cannot make it
 //   { type: 'confirm-contact', contactId, activityId, instructions }  what this guide or driver must know for this tour (v0.162.0), put in every reconfirmation
+//   { type: 'confirm-contact', contactId, activityId, groupId }  which colour group of the tour this person goes with (v0.164.0; null = none)
 //   { type: 'guest-left', guestId }                          "Guest left the trip": removed from every day-to-day
 //       list and count from now on, without touching a single booking. Reversible (guest-return, or Undo).
 //   { type: 'guest-return', guestId }                        brings a guest back who had left
@@ -126,7 +127,7 @@
 //       logo is null or { data: 'data:image/jpeg;base64,...', width, height }
 //   { type: 'guest-links', action, guestIds: [id, ...] }      the personal links of the guest app (Settings > Guest links), owner only.
 //       action: 'create' (a guest who has none gets one), 'renew' (a new secret: the old link stops working),
-//       'switch-off' or 'switch-on'; or { action: 'notify-settings', settings: { moved: false, ... } }: which kinds of notification guests get (trip.guestNotify, all on by default); or { action: 'team-jobs', email, jobs: ['groups', ...] }: what a colleague is in charge of (trip.teamJobs, teamJobs.js); or { action: 'quick-replies', replies: [sentences] }: the staff's saved answers in Messages (trip.quickReplies); or { action: 'message-settings', remindMinutes }: after how many minutes a guest's unanswered message reminds the staff, 0 = never (trip.messageRemindMinutes, default 30); or { action: 'games-settings', anytime }: the Passport Explorer games open any time (default) or on the travel day (trip.gamesAnytime); or { action: 'album-settings', settings: { enabled, downloadDays } }: Our Album on or off and how long guests can download (trip.album); or { action: 'auto-settings', settings: { eveningBefore: false, ... } }: which automatic messages are sent (trip.autoNotify, all on by default); or { action: 'farewell', text, website }: the message guests read after the trip (trip.guestFarewell); or, with no guestIds, 'options-on' / 'options-off': whether guests see the other options of their tours. Never undoable (a renewed link must not come back), and the journal never holds the secret.
+//       'switch-off' or 'switch-on'; or { action: 'notify-settings', settings: { moved: false, ... } }: which kinds of notification guests get (trip.guestNotify, all on by default); or { action: 'team-jobs', email, jobs: ['groups', ...] }: what a colleague is in charge of (trip.teamJobs, teamJobs.js); or { action: 'quick-replies', replies: [sentences] }: the staff's saved answers in Messages (trip.quickReplies); or { action: 'message-settings', remindMinutes }: after how many minutes a guest's unanswered message reminds the staff, 0 = never (trip.messageRemindMinutes, default 30); or { action: 'games-settings', anytime }: the Passport Explorer games open any time (default) or on the travel day (trip.gamesAnytime); or { action: 'album-settings', settings: { enabled, downloadDays } }: Our Album on or off and how long guests can download (trip.album); or { action: 'auto-settings', settings: { eveningBefore: false, ... } }: which automatic messages are sent (trip.autoNotify, all on by default); or { action: 'farewell', text, website }: the message guests read after the trip (trip.guestFarewell); or, with no guestIds, 'options-on' / 'options-off': whether guests see the other options of their tours; 'asks-on' / 'asks-off' (v0.164.0): whether they can ASK to switch from their app (off on river cruises: they come to the desk). Never undoable (a renewed link must not come back), and the journal never holds the secret.
 //   { type: 'rename-trip', name }                              the trip's own name (blocked while archived, like any other change)
 // applyChange() accepts one change or a list. A list is all-or-nothing: if any one of them is
 // not allowed, none are applied. (Moving a couple together is a list of two moves.)
@@ -178,7 +179,9 @@ const TRIP_INFO_TYPES = new Set(['rename-trip']);
 const BRANDING_TYPES = new Set(['set-branding']);
 // What a Team colleague may ask for: moving guests, roll call, and dinner tables. Everything else (settings, guests, groups, branding, the trip
 // itself, undo) stays with the owner.
-const TEAM_TYPES = new Set(['service', 'set-rooms', 'set-photo', 'move', 'book-dinner', 'add-to-dinner-table', 'move-dinner-table', 'rollcall-start', 'rollcall-end', 'rollcall-reopen', 'rollcall-takeover', 'checkin', 'checkout', 'vehicle-add', 'vehicle-number']);
+// v0.164.0: also 'confirm-contact' (reconfirm a guide, give them a colour, their instructions) and 'set-program' (the daily programme): owner's decision,
+// 10 Dec 2026, the Adventure Guides of a river cruise do both. The deep settings stay the owner's.
+const TEAM_TYPES = new Set(['confirm-contact', 'set-program', 'service', 'set-rooms', 'set-photo', 'move', 'book-dinner', 'add-to-dinner-table', 'move-dinner-table', 'rollcall-start', 'rollcall-end', 'rollcall-reopen', 'rollcall-takeover', 'checkin', 'checkout', 'vehicle-add', 'vehicle-number']);
 // What an Advance (the local contact of ONE destination) may do inside their destination on top of that: the destination's own settings, its tours and
 // its restaurants. Everything trip-wide (guests, groups, branding, the trip itself) stays with the owner.
 const ADVANCE_TYPES = new Set([...TEAM_TYPES, 'edit-destination', 'add-activity', 'edit-activity', 'cancel-tour', 'add-restaurant', 'edit-restaurant', 'restaurant-card', 'set-program']);
@@ -301,6 +304,10 @@ export function validateChanges(trip, user, changes, journal = [], opts = {}) {
     const contact = (trip.contacts ?? []).find((x) => x.id === c.contactId);
     if (!contact || !contact.assignments.some((a) => a.activityId === c.activityId)) return fail('That person is not on this tour.');
     if (c.asked === true) return { ok: true };
+    if (c.groupId !== undefined) {
+      const split = (trip.splits ?? []).find((x) => x.activityId === c.activityId);
+      return c.groupId === null || split?.groups.some((g) => g.id === c.groupId) ? { ok: true } : fail('That colour group is not on this tour.');
+    }
     if (c.instructions !== undefined) return typeof c.instructions === 'string' && c.instructions.length <= 300 ? { ok: true } : fail('The instructions are limited to 300 letters.');
     if (c.answer !== undefined) {
       if (c.answer !== 'yes' && c.answer !== 'no') return fail('The answer is yes or no.');
@@ -861,7 +868,7 @@ function validateRenameTrip(change) {
 // The card branding: a short name, a #rrggbb colour, a short note, and a small JPEG logo (or none). The
 // size limits keep the trip (and every journal line that carries it) small enough to sync comfortably.
 function validateGuestLinks(trip, change) {
-  if (!['create', 'renew', 'switch-off', 'switch-on', 'options-on', 'options-off', 'farewell', 'notify-settings', 'auto-settings', 'album-settings', 'games-settings', 'message-settings', 'quick-replies', 'team-jobs'].includes(change.action)) return fail('Unknown action for guest links.');
+  if (!['create', 'renew', 'switch-off', 'switch-on', 'options-on', 'options-off', 'asks-on', 'asks-off', 'farewell', 'notify-settings', 'auto-settings', 'album-settings', 'games-settings', 'message-settings', 'quick-replies', 'team-jobs'].includes(change.action)) return fail('Unknown action for guest links.');
   if (change.action === 'team-jobs') { const problem = teamJobsError(change.email, change.jobs); return problem ? fail(problem) : { ok: true }; }
   if (change.action === 'quick-replies') {
     if (!Array.isArray(change.replies) || change.replies.length > 20) return fail('Keep 20 quick replies at most.');
@@ -880,7 +887,7 @@ function validateGuestLinks(trip, change) {
     if (site.length > 100 || /\s/.test(site) || /^(javascript|data):/i.test(site)) return fail('The web address should look like example.com (no spaces).');
     return { ok: true };
   }
-  if (change.action === 'options-on' || change.action === 'options-off') return { ok: true };
+  if (change.action === 'options-on' || change.action === 'options-off' || change.action === 'asks-on' || change.action === 'asks-off') return { ok: true };
   if (!Array.isArray(change.guestIds) || change.guestIds.length === 0) return fail('Choose at least one guest.');
   if (new Set(change.guestIds).size !== change.guestIds.length) return fail('The same guest appears twice in the same change.');
   for (const id of change.guestIds) {
@@ -1710,6 +1717,11 @@ async function doApplyOnce(ctx, tripId, changes, opts = {}) {
         }
         if (note && c.answer === 'yes') assignment.answerNote = note; else delete assignment.answerNote;
         what = c.answer === 'yes' ? `${contact.name} confirmed ${tour?.name ?? 'a tour'} by link` : `${contact.name} cannot make ${tour?.name ?? 'a tour'} (answered by link)`;
+      } else if (c.groupId !== undefined) {
+        // The team gives each guide or driver their colour on a tour (owner's decision, 10 Dec 2026: the Adventure Guides assign a guide to each colour).
+        const group = (next.splits ?? []).find((x) => x.activityId === c.activityId)?.groups.find((g) => g.id === c.groupId);
+        assignment.groupId = c.groupId;
+        what = group ? `${contact.name} goes with the ${group.name} group on ${tour?.name ?? 'a tour'}` : `${contact.name} no longer with a colour group on ${tour?.name ?? 'a tour'}`;
       } else if (c.instructions !== undefined) {
         // Instructions for this person on this tour (owner's request, 9 Dec 2026: "give them specific instructions as we reconfirm"). Kept, and written
         // into every reconfirmation message and their answer page.
@@ -1864,6 +1876,11 @@ async function doApplyOnce(ctx, tripId, changes, opts = {}) {
     }
     if (c.action === 'options-on' || c.action === 'options-off') {
       next.guestOptions = c.action === 'options-on';
+      entries.push({ ...base(), type: 'guest-links', ...guestWhere, action: c.action, count: 0, guestName: null });
+      return save(ctx, next, entries, {});
+    }
+    if (c.action === 'asks-on' || c.action === 'asks-off') {
+      next.guestAsks = c.action === 'asks-on';
       entries.push({ ...base(), type: 'guest-links', ...guestWhere, action: c.action, count: 0, guestName: null });
       return save(ctx, next, entries, {});
     }

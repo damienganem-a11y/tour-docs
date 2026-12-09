@@ -5,7 +5,7 @@
 import { h } from '../dom.js';
 import { applyChange } from '../changes.js';
 import { showToast } from '../ui.js';
-import { plural } from '../rules.js';
+import { plural, teamLabel } from '../rules.js';
 import { pageHead } from './chrome.js';
 import { notice } from './move.js';
 import { farewellOf, GUEST_LINK_GRACE_DAYS, guestLinkExpiry } from '../guestSheet.js';
@@ -52,6 +52,12 @@ export function guestAppSettingsPage(ctx, trip) {
     h('div', { class: 'act-name' }, 'Show guests their other options'),
     h('div', { class: 'muted' }, optionsOn ? 'On: a guest sees a button "Other options" under each tour they are booked on.' : 'Off: a guest sees only what they are booked on.'),
     h('div', { class: 'card-actions' }, h('button', { class: 'btn btn--small btn--plain', type: 'button', onclick: () => run({ type: 'guest-links', action: optionsOn ? 'options-off' : 'options-on' }, optionsOn ? 'Other options hidden' : 'Other options shown') }, optionsOn ? 'Switch off' : 'Switch on')));
+  // v0.164.0 (owner, 10 Dec 2026, river cruises): the guests see their options but do not ask from the app; they come to speak to the team.
+  const asksOn = trip.guestAsks !== false;
+  const asksCard = h('div', { class: 'card team-member' },
+    h('div', { class: 'act-name' }, 'Guests can ask to switch from their app'),
+    h('div', { class: 'muted' }, asksOn ? 'On: under "Other options", a guest can tap "Ask to switch"; the request comes to you.' : `Off: no "Ask to switch" button. Guests read: "Want to change? Come and see the ${teamLabel(trip)} at the desk."`),
+    h('div', { class: 'card-actions' }, h('button', { class: 'btn btn--small btn--plain', type: 'button', onclick: () => run({ type: 'guest-links', action: asksOn ? 'asks-off' : 'asks-on' }, asksOn ? 'Guests come to the desk to change' : 'Guests can ask from their app') }, asksOn ? 'Switch off' : 'Switch on')));
 
   // Passport Explorer: the games and quiz of each destination that has content. Content stays "draft" (invisible to guests) until the owner switches it on here;
   // it cannot be switched on while something is missing (the Warnings page says what).
@@ -117,5 +123,5 @@ export function guestAppSettingsPage(ctx, trip) {
         h('div', {}, h('b', {}, m.title), ` ${m.priority === 'important' ? '(important) ' : ''}· ${m.sent} of ${m.audience} phones`), h('div', { class: 'muted' }, `${m.body} · ${new Date(m.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`)))));
   }).catch(() => { reach.lastChild.textContent = 'Not available right now.'; });
 
-  return h('div', {}, head, notice('Messages to the guests (now or scheduled) are in Messages.'), optionsCard, explorerCard, notifyCard, reach, farewellCard);
+  return h('div', {}, head, notice('Messages to the guests (now or scheduled) are in Messages.'), optionsCard, asksCard, explorerCard, notifyCard, reach, farewellCard);
 }
